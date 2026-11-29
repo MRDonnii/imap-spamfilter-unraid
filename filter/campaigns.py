@@ -733,7 +733,7 @@ def _context_input(eng: Any, db: Any, acc: Any, inbox: str, r: Any, now: int):
     folder = inbox
     if action == NEWSLETTER_MOVED:
         try:
-            folder = eng._newsletters().folder_of(acc)
+            folder = eng._newsletters().moved_folder(acc, _row(row, 'current_folder'))  # 2.21
         except Exception:  # noqa: BLE001 - missing local folder remains a skip
             folder = ''
     addr = sender_addr(_row(row, 'sender')) if row is not None else ''

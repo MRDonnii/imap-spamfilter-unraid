@@ -213,3 +213,16 @@ def test_black_friday_setting_writes_config_valid_for_the_real_engine(env, tmp_p
     p.write_text(yaml.safe_dump(env.raw_config()))
     accs = {a.name: a for a in engine.load_account_configs(p)}
     assert accs["bynet"].black_friday == "on" and accs["molt"].black_friday == "shadow"
+
+
+def test_list_page_shows_black_friday_mail_in_its_own_list(env):
+    seed(env)
+    insert_message(env.conn, "bynet", "bf1@x", sender="Shop <deals@shop.example>", subject="Black Week: 50%",
+                   our_action=nl.ACTION_MOVED, current_folder="Black Friday")
+    event(env, "bynet", "bf1@x", nl.SALE_EVENT_MOVE, detail="uid=4 -> Black Friday")
+    env.conn.commit()
+    html = body(client_for(env, "admin").get("/newsletters?account=bynet"))
+    nl_part, _, bf_part = html.partition("Flyttet til Black Friday")
+    assert bf_part and "Black Week: 50%" in bf_part and "AMD Ryzen nyheder" not in bf_part
+    assert "Black Week: 50%" not in nl_part.split("Flyttet til Nyhedsbreve", 1)[1]
+    csp_clean(html)

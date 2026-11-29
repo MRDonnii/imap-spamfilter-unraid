@@ -66,7 +66,7 @@ if __name__ == "__main__":
 # Constants
 # ---------------------------------------------------------------------------
 
-VERSION = "2.21.0"
+VERSION = "2.21.1"
 SCORE_VERSION = 2  # A4: scores computed with the 2.0 sender context
 
 CONFIG_PATH = Path(os.environ.get("CONFIG_PATH", "/app/accounts.yml"))
@@ -242,6 +242,8 @@ STAT_METRICS = frozenset({
     "threat_notice_sent",
     # 2.6 (A4): newsletters (shadow: would have moved; moved; put back by the user).
     "newsletter_shadow", "newsletter_moved", "newsletter_kept",
+    # 2.21: Black Friday folder (shadow: would have moved; moved).
+    "blackfriday_shadow", "blackfriday_moved",
     # 2.6 (C2) DMARC reports (dmarc.py: reports read; report mails moved to their folder).
     "dmarc_reports", "dmarc_moved",
 })
@@ -3173,7 +3175,7 @@ def find_uids_by_message_id(client: IMAPClient, message_id: str, *,
                    if identity is None and account is not None else None)
             if row is not None:
                 # Legacy verdicts/learns cannot select a new payload by ID
-                # alone. 2.21.0: a row scanned before the identity table
+                # alone. 2.21.1: a row scanned before the identity table
                 # (most caught mail in 'Tjek disse') is proven by the sender
                 # address and exact size recorded at scan time - a new mail
                 # reusing the ID must match both. Without them: nothing.
@@ -5903,7 +5905,7 @@ def _zap_one(client: IMAPClient, db: Db, log: logging.Logger, acc: Account, fmap
     if action == "newsletter_moved":
         # 2.6 (A4): a late reputation hit pulls a newsletter out of the
         # newsletter folder too - spam has priority.
-        folder = _newsletters().folder_of(acc)
+        folder = _newsletters().moved_folder(acc, row["current_folder"])  # 2.21: or Black Friday
     if action not in ZAP_ACTIONS or row["current_folder"] != folder:
         _zap_drop(db, msgid, f"ændret ({row['our_action'] or row['current_folder']})")
         return "dropped"
@@ -6504,16 +6506,21 @@ def execute_due_moves(client: IMAPClient, db: Db, log: logging.Logger, acc: Acco
 
 def _other_move_sources(db: Db, acc: Account, fmap: dict[str, str]) -> list[str]:
     """Source folders besides the inbox with pending filter moves: only the
-    newsletter folder (never junk/trash, never an unknown folder)."""
+    newsletter folder and the Black Friday folder (2.21) - never junk/trash,
+    never an unknown folder."""
     try:
-        nl = _newsletters().folder_of(acc)
+        own = _newsletters().own_folders(acc)
     except Exception:  # noqa: BLE001
         return []
-    if not nl or nl in (fmap["inbox"], fmap["junk"], fmap.get("trash"), fmap.get("provider_junk")):
-        return []
-    row = db.conn.execute("SELECT 1 FROM pending_move WHERE account=? AND folder=? LIMIT 1",
-                          (db.account, nl)).fetchone()
-    return [nl] if row is not None else []
+    out = []
+    for nl in own:
+        if not nl or nl in (fmap["inbox"], fmap["junk"], fmap.get("trash"), fmap.get("provider_junk")):
+            continue
+        row = db.conn.execute("SELECT 1 FROM pending_move WHERE account=? AND folder=? LIMIT 1",
+                              (db.account, nl)).fetchone()
+        if row is not None:
+            out.append(nl)
+    return out
 
 
 def _execute_due_moves_in(client: IMAPClient, db: Db, log: logging.Logger, acc: Account,
@@ -6860,17 +6867,19 @@ def repair_interrupted_moves(client: IMAPClient, db: Db, log: logging.Logger, ac
         return 0
     state = state if state is not None else AccountState()
     resolved = _repair_moves_from(client, db, log, acc, fmap, state, fmap["inbox"])
-    # 2.6 (A2/A4): moves out of the newsletter folder are journalled too.
+    # 2.6 (A2/A4): moves out of the newsletter folder (and, 2.21, the Black
+    # Friday folder) are journalled too.
     try:
-        nl = _newsletters().folder_of(acc)
+        own = _newsletters().own_folders(acc)
     except Exception:  # noqa: BLE001
-        nl = ""
-    if nl and nl not in (fmap["inbox"], fmap["junk"]) and any(
-            r["folder"] == nl and r["dest"] == fmap["junk"] for r in _journal_rows(db)):
-        try:
-            resolved += _repair_moves_from(client, db, log, acc, fmap, state, nl)
-        finally:
-            select_with_uidvalidity_check(client, db, fmap["inbox"], log)
+        own = []
+    for nl in own:
+        if nl and nl not in (fmap["inbox"], fmap["junk"]) and any(
+                r["folder"] == nl and r["dest"] == fmap["junk"] for r in _journal_rows(db)):
+            try:
+                resolved += _repair_moves_from(client, db, log, acc, fmap, state, nl)
+            finally:
+                select_with_uidvalidity_check(client, db, fmap["inbox"], log)
     # 2.6 (C2): an interrupted move to the DMARC folder (no IMAP at all
     # when its journal is empty).
     if any(r["dest"] != fmap["junk"] for r in _journal_rows(db, fmap["inbox"])) and \

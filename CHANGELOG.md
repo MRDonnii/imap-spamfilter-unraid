@@ -1,5 +1,14 @@
 # Ændringslog
 
+## 2.21.1 — 2026-11-29 (beta)
+
+- **Black Friday-mappen følges overalt:** En mail i Black Friday-mappen, som senere viser sig at være spam eller
+  phishing (genscanning eller samme spam i en anden postkasse), flyttes nu også derfra til Spamfilter-mappen –
+  før så filteret kun i Nyhedsbreve. En afbrudt flytning ud af mappen repareres som fra Nyhedsbreve.
+- Siden Nyhedsbreve viser Black Friday-mails i deres egen liste "Flyttet til Black Friday" med "Tilbage til
+  indbakken", i stedet for under Nyhedsbreve.
+- Dagstallene for Black Friday gemmes uden advarslen "unknown metric" i loggen.
+
 ## 2.21.0 — 2026-11-28 (beta)
 
 - **Black Friday-mappe:** Ny indstilling pr. postkasse under Konti: **Black Friday** (Fra / Prøv / Til). Reklamer for

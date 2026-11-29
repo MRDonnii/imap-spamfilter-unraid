@@ -234,6 +234,20 @@ def sale_folder_of(acc: Any) -> str:
     return name if delim == "/" or "/" not in name else name.replace("/", delim)
 
 
+def moved_folder(acc: Any, current: Any) -> str:
+    """The folder a mail the filter moved (newsletter_moved) sits in: the
+    Black Friday folder when that is its current folder, else the
+    newsletter folder."""
+    cur = str(current or "")
+    return cur if cur and cur == sale_folder_of(acc) and cur != folder_of(acc) else folder_of(acc)
+
+
+def own_folders(acc: Any) -> list[str]:
+    """The newsletter folder and (when different) the Black Friday folder."""
+    nl, sale = folder_of(acc), sale_folder_of(acc)
+    return [nl] if sale == nl else [nl, sale]
+
+
 def active(acc: Any) -> bool:
     """Classify inbox mail at all (either folder not off)."""
     return mode_of(acc) != "off" or sale_mode_of(acc) != "off"

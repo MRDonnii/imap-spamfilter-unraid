@@ -626,3 +626,20 @@ def test_user_safety_changes_during_live_fetch_win_over_stale_campaign(eng, monk
     assert not events(p.b, 'campaign_move')
     assert not any('Junk' in str(m.flags) for m in p.b.client.folders['INBOX'].msgs.values())
     assert p.b.client.msgids('INBOX') == ['race-target@x']
+
+
+def test_campaign_copy_leaves_the_black_friday_folder(eng, monkeypatch):
+    """2.21: a copy the filter moved to the Black Friday folder is found there."""
+    p = Pair(eng, monkeypatch, newsletters="off", black_friday="on")
+    p.mail(p.a, "s1@x")
+    p.mail(p.b, "bfm@x")
+    p.b.client.add_folder("Black Friday")
+    p.b.user_moves("bfm@x", "INBOX", "Black Friday")
+    _set(p.b, "bfm@x", our_action="newsletter_moved", current_folder="Black Friday")
+    p.junk_in_a("s1@x")
+    p.pass_(p.b)
+    pm = {r["message_id"]: r["folder"] for r in p.b.db.conn.execute("SELECT * FROM pending_move")}
+    assert pm == {"bfm@x": "Black Friday"}
+    p.advance(campaigns.CAMPAIGN_GRACE_S + 1)
+    p.b.moves()
+    assert "bfm@x" in p.b.client.msgids("Spamfilter") and p.b.client.msgids("Black Friday") == []
