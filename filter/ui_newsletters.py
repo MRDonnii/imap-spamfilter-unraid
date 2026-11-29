@@ -168,11 +168,15 @@ def _shadow_table(account: str) -> str:
                      empty="Ingen nyhedsbreve fundet de seneste 7 dage.")
 
 
-def _moved_table(account: str, here: str) -> str:
+def _moved_table(account: str, here: str, sale_folder: str = "", sale: bool = False) -> str:
+    """Mail the filter moved: the newsletter folder, or (sale=True, 2.21)
+    the Black Friday folder `sale_folder`."""
     may = ui.can("release", account)
     rows = ui.query("SELECT message_id, sender, subject, received_at, last_seen FROM messages "
-                    "WHERE account=? AND our_action IN (?, ?) ORDER BY COALESCE(last_seen, received_at) DESC "
-                    "LIMIT ?", [account, nl.ACTION_MOVED, nl.ACTION_FAILED, LIST_MAX], default=[]) or []
+                    "WHERE account=? AND our_action IN (?, ?) AND (COALESCE(current_folder, '') = ?) = ? "
+                    "ORDER BY COALESCE(last_seen, received_at) DESC LIMIT ?",
+                    [account, nl.ACTION_MOVED, nl.ACTION_FAILED, sale_folder, 1 if sale else 0, LIST_MAX],
+                    default=[]) or []
     out = []
     for r in rows:
         mid = str(r["message_id"])
@@ -181,7 +185,8 @@ def _moved_table(account: str, here: str) -> str:
                     f'<time datetime="{kit.iso_ts(r["received_at"])}">{h(kit.fmt_ts(r["received_at"]))}</time>',
                     back_form(account, mid, next_url=here) if may else ""])
     return kit.table([("Afsender", ""), ("Emne", ""), ("Modtaget", ""), ("", "end")], out,
-                     empty="Ingen mails ligger i nyhedsbreve-mappen lige nu.")
+                     empty=("Ingen mails ligger i Black Friday-mappen lige nu." if sale
+                            else "Ingen mails ligger i nyhedsbreve-mappen lige nu."))
 
 
 def _kept_table(account: str, here: str) -> str:
@@ -241,8 +246,13 @@ def newsletters_page():
         body += kit.card(_shadow_table(name), title="Ville være flyttet",
                          subtitle="Det, filteret ville have lagt i nyhedsbreve – intet af det er flyttet",
                          cls="flush")
-    body += kit.card(_moved_table(name, here), title=f"Flyttet til {folder}",
+    sale_folder = nl.sale_folder_of(acc)
+    body += kit.card(_moved_table(name, here, sale_folder), title=f"Flyttet til {folder}",
                      subtitle="Flyt en mail tilbage, hvis den skal blive i indbakken", cls="flush")
+    if nl.sale_mode_of(acc) != "off" or moved_count(name, nl.SALE_EVENT_MOVE):
+        body += kit.card(_moved_table(name, here, sale_folder, sale=True), title=f"Flyttet til {sale_folder}",
+                         subtitle="Udsalgsreklamer (Black Friday, Cyber Monday …) – flyt en mail tilbage, hvis "
+                                  "den skal blive i indbakken", cls="flush")
     body += kit.card(_kept_table(name, here), title="Bliver altid i indbakken",
                      subtitle="Afsendere, hvis mails ikke flyttes til nyhedsbreve", cls="flush")
     return kit.render_page("Nyhedsbreve", body, active="overview", subtitle=ui.account_label(name),

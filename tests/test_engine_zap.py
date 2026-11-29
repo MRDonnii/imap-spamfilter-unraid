@@ -473,3 +473,23 @@ def test_newsletter_waiting_for_its_move_is_rescanned_in_the_inbox(eng, monkeypa
     zap(h)
     assert h.row("n@x")["our_action"] == "pending_move"
     assert h.db.conn.execute("SELECT COUNT(*) FROM newsletter_pending").fetchone()[0] == 0
+
+
+def test_late_phishing_is_pulled_out_of_the_black_friday_folder(eng, monkeypatch):
+    """2.21: the rescan follows a mail into the Black Friday folder too."""
+    h = H(eng, monkeypatch, newsletters="off", black_friday="on")
+    h.rspamd.scores["bf@x"] = 5.0
+    h.deliver("bf@x", subject="Black Friday: 70% på alt", sender="news@brand.example", extra_headers=UNSUB)
+    h.scan()
+    h.advance(61)
+    h.loop()
+    assert h.client.msgids("Black Friday") == ["bf@x"] and h.row("bf@x")["our_action"] == "newsletter_moved"
+    h.advance(3 * HOUR)
+    news(h, "bf@x")
+    zap(h)
+    pm = h.db.conn.execute("SELECT * FROM pending_move WHERE message_id='bf@x'").fetchone()
+    assert pm["origin"] == "zap" and pm["folder"] == "Black Friday"
+    h.advance(eng.ZAP_GRACE_S)
+    h.moves()
+    assert h.client.msgids("Junk") == ["bf@x"] and h.client.msgids("Black Friday") == []
+    assert h.row("bf@x")["our_action"] == "moved_to_junk"

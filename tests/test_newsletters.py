@@ -475,6 +475,7 @@ def test_black_friday_moves_even_with_newsletters_off(eng, monkeypatch):
     assert [e[1] for e in h.events("blackfriday_move")] == ["bf@x"]
     assert not h.events("newsletter_move") and not h.events("newsletter_shadow")
     assert h.stat("blackfriday_moved") == 1 and h.stat("newsletter_moved") == 0
+    assert {nl.SALE_METRIC_MOVED, nl.SALE_METRIC_SHADOW} <= set(eng.STAT_METRICS)
     assert nl.moved_count(h.db.conn, h.acc.name, now=h.t, event=nl.SALE_EVENT_MOVE) == 1
     assert h.rspamd.learn_calls == []
 

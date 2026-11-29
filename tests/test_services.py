@@ -1009,6 +1009,10 @@ def test_undo_paces_moves_for_the_isp(tmp_path, monkeypatch):
     monkeypatch.setattr(services, "UNDO_PER_SECOND", 10.0)
     monkeypatch.setattr(services, "UNDO_CHUNK", 1)
     monkeypatch.setattr(services, "_spawn_undo_thread", lambda e, j: None)
+    # A fixed fake clock: a slow CI runner must not make one move look
+    # slower than the 0.1 s pace (then no pause is needed and none taken).
+    tick = iter(range(10 ** 6))
+    monkeypatch.setattr(services, "_clock", lambda: next(tick) * 0.001)
     res = services.undo_moves("acc", base, base + 3600, "a", wait_s=0, engine=eng)
     assert res["status"] == "queued" and res["moved"] == 1
     slept = []
