@@ -2175,7 +2175,9 @@ def _head(title: str, ui: Any, *, csrf: bool = True) -> str:
         f'<link rel="icon" type="image/png" sizes="192x192" href="{ui.static_url("icon-192.png")}">'
         f'<link rel="apple-touch-icon" sizes="180x180" href="{ui.static_url("apple-touch-icon.png")}">'
         f'<link rel="stylesheet" href="{ui.static_url("app.css")}">'
+        f'<link rel="stylesheet" href="{ui.static_url("glass.css")}">'  # 2.22: the look "Glas"
         f'<script src="{ui.static_url("app.js")}"></script>'
+        f'<script src="{ui.static_url("glass.js")}"></script>'
         "</head>"
     )
 
@@ -2283,9 +2285,21 @@ def _nav(active: str, is_admin: bool, counts: dict, user: dict | None = None) ->
                 + "".join(items) + "</div></nav>")
     out = ['<nav class="nav" id="sidebar-nav" aria-label="Hovedmenu">']
     for gkey, label, items in NAV_GROUPS:
-        out.append(f'<div class="nav-group" data-nav-group="{gkey}">'
-                   + (f'<div class="nav-label">{label}</div>' if label else "")
-                   + "".join(link(*item) for item in items) + "</div>")
+        links = "".join(link(*item) for item in items)
+        if not label:
+            out.append(f'<div class="nav-group" data-nav-group="{gkey}">{links}</div>')
+            continue
+        # 2.22 (Glas): the group's own button (.gl-head) opens and closes it;
+        # closed by default. The other styles show the heading and every link.
+        total = sum(int(counts.get(k) or 0) for k, *_ in items)
+        held = " has-active" if cur_key in {k for k, *_ in items} else ""
+        out.append(f'<div class="nav-group{held}" data-nav-group="{gkey}" data-closed>'
+                   f'<div class="nav-label">{label}</div>'
+                   f'<button type="button" class="gl-head" aria-expanded="false" aria-controls="gl-{gkey}">'
+                   f'{_icon(items[0][3])}<span>{label}</span>'
+                   + (f'<i class="gl-badge">{_mini_count(total)}</i>' if total else "")
+                   + f'{_icon("t-chevron-down", "gl-caret")}</button>'
+                   f'<div class="gl-fold" id="gl-{gkey}"><div>{links}</div></div></div>')
     out.append("</nav>")
     return "".join(out)
 
@@ -2368,6 +2382,33 @@ def _nav_help(active: str) -> str:
             + (' aria-current="page"' if on else "") + f'>{_icon("t-info-circle")}</a>')
 
 
+def glass_status(accounts: Sequence[dict]) -> str:
+    """2.22 (Glas): the status card in the glass menu - how many of the user's
+    own mailboxes are running, from the same states as Oversigt."""
+    active = [a for a in accounts if a.get("state") != "paused"]
+    tones = [state_tone(a.get("state")) for a in active]
+    n, ok, bad, warn = len(tones), tones.count("ok"), tones.count("bad"), tones.count("warn")
+    if not n:
+        tone, text = "neutral", "Ingen aktive postkasser"
+    elif bad:
+        tone, text = "bad", "1 postkasse har fejl" if bad == 1 else f"{bad} postkasser har fejl"
+    elif warn:
+        tone, text = "warn", "1 advarsel" if warn == 1 else f"{warn} advarsler"
+    elif ok < n:
+        tone, text = "info", "Forbinder …"
+    else:
+        tone, text = "ok", "Alt kører"
+    title = f"{ok} af {n} postkasse{'r' if n != 1 else ''}" if n else "Spamfilter"
+    length = 119.4  # 2 * pi * r (19)
+    value = (f'<circle class="value" cx="22" cy="22" r="19" stroke-dasharray="{length * ok / n:.1f} {length}" '
+             'transform="rotate(-90 22 22)"/>') if n and ok else ""
+    return (f'<a class="gl-status" data-tone="{tone}" href="/" data-tip="{h(title)} · {h(text)}">'
+            '<span class="gl-ring" aria-hidden="true"><svg viewBox="0 0 44 44"><circle class="track" cx="22" cy="22" r="19"/>'
+            f'{value}</svg><b>{ok if n else "–"}</b></span>'
+            f'<span class="gl-label"><strong>{h(title)}</strong><small><i aria-hidden="true"></i>{h(text)}</small></span>'
+            f'<span class="gl-go" aria-hidden="true">{_icon("t-chevron-right")}</span></a>')
+
+
 NAV_FOLD_TEXT = "Klap menuen sammen"  # app.js swaps in "Fold menuen ud" when folded
 
 
@@ -2399,7 +2440,8 @@ def _theme_button(cls: str = "") -> str:
 
 # 2.10: Fleetdeck's own appearance choices (stored in this browser by app.js):
 # style, colour theme and where the menu sits. Default = Command, dark, side.
-LOOK_SKINS = (("command", "Command", "skarp og rolig"), ("aurora", "Aurora", "farver og glas"))
+LOOK_SKINS = (("command", "Command", "skarp og rolig"), ("aurora", "Aurora", "farver og glas"),
+              ("glass", "Glas", "blåt glas og grå skinne"))
 LOOK_THEMES = (("light", "Lyst", "t-sun"), ("dark", "Mørkt", "t-moon"), ("system", "Som systemet", "t-device-desktop"))
 LOOK_NAVS = (("side", "I siden", "t-layout-sidebar"), ("top", "I toppen", "t-layout-navbar"))
 
@@ -2447,11 +2489,13 @@ def _logout_form(ui: Any, *, cls: str = "icon-btn", label: bool = False) -> str:
             f'<button type="submit" class="{cls}" aria-label="Log ud" title="Log ud">{inner}</button></form>')
 
 
-def _me_menu(ui: Any, user: dict, role: str, active: str) -> str:
-    """2.10: the avatar menu in the top bar: who is logged in, Min konto, Udseende, Log ud."""
+def _me_menu(ui: Any, user: dict, role: str, active: str, *, named: bool = False) -> str:
+    """2.10: the avatar menu in the top bar: who is logged in, Min konto, Udseende, Log ud.
+    named: with name and role beside the avatar (the bottom of the glass menu)."""
     name = user.get("name", "")
+    who = f'<span class="gl-label"><strong>{h(name)}</strong><small>{role}</small></span>' if named else ""
     return ('<details class="me-menu" data-menu>'
-            f'<summary class="me-btn" aria-label="Min konto" title="{h(name)}">{avatar(name)}</summary>'
+            f'<summary class="me-btn" aria-label="Min konto" title="{h(name)}">{avatar(name)}{who}</summary>'
             f'<div class="menu menu-end" role="menu"><div class="menu-head"><b>{h(name)}</b><small>{role}</small></div>'
             f'<a class="menu-item{" is-active" if active == "me" else ""}" href="/me">{_icon("t-user")}'
             '<span class="menu-text">Min konto</span></a>'
@@ -2611,11 +2655,21 @@ def render_page(title: str, body_html: str, *, active: str, subtitle: str = "",
         # Phone: a clear search button in the top bar (no JS: goes to Find en mail).
         search_btn = (f'<a class="look-btn topbar-search-btn" href="/find" aria-label="Søg" title="Søg" '
                       f'aria-controls="fd-search" data-search-open>{_icon("t-search")}</a>')
+    # 2.22 (Glas): the grey rail, the search pill, the status card and the user
+    # row belong to the glass menu only (hidden by app.css in the other styles).
+    strip = ('<div class="gl-strip gl-only"><button type="button" class="gl-quick" data-gl-refresh '
+             f'aria-label="Hent siden igen" title="Hent siden igen">{_icon("t-refresh")}</button>'
+             f'<span class="gl-section" aria-hidden="true">{h(mobile_title)}</span></div>')
+    gl_search = ('<div class="gl-search gl-only"><button type="button" aria-label="Søg efter mails og sider" '
+                 f'aria-controls="fd-search" data-search-open data-tip="Søg (Ctrl K)">{_icon("t-search")}'
+                 '<span class="gl-label">Søg…</span><kbd>Ctrl K</kbd></button></div>') if search else ""
+    gl_bottom = (f'<div class="gl-bottom gl-only">{glass_status(accounts)}<div class="gl-user">'
+                 f'{_me_menu(ui, user, role, active, named=True)}{_look_menu()}</div></div>')
     sidebar = (
-        '<aside class="sidebar">'
+        '<aside class="sidebar">' + strip +
         f'<div class="sidebar-head"><a class="brand" href="/" aria-label="Spamfilter" title="Spamfilter {h(version)}">{brand_mark()}'
         f'<span class="brand-text"><b>Spamfilter</b><small class="sidebar-version">Version {h(version)}</small></span></a></div>'
-        f'{_nav(active, is_admin, counts, user)}'
+        f'{gl_search}{_nav(active, is_admin, counts, user)}{gl_bottom}'
         # One row (fold button + Hjælp): the menu is no taller than before (900 px screens).
         f'<div class="sidebar-foot">{_nav_help(active) if is_admin else ""}{_nav_toggle()}</div>'
         '</aside>')
@@ -2624,10 +2678,13 @@ def render_page(title: str, body_html: str, *, active: str, subtitle: str = "",
         f'<a class="brand brand-top" href="/" aria-label="Spamfilter">{brand_mark()}<b>Spamfilter</b></a>'
         f'{_topnav(active, is_admin, counts, user)}{search}'
         f'<span class="topbar-title">{h(mobile_title)}</span>'
+        # 2.22 (Glas): the page title sits in the top bar (the h1 stays for screen readers).
+        f'<div class="gl-title gl-only" aria-hidden="true"><strong>{h(mobile_title if crumbs else title)}</strong>'
+        + (f'<span>{h(subtitle)}</span>' if subtitle and not crumbs else "") + '</div>'
         f'<div class="topbar-right">{search_btn}{switcher}{_look_menu()}{_me_menu(ui, user, role, active)}</div>'
         '</header>')
     head = (
-        f'<header class="page-head">{crumbs}<div class="page-title-row"><div class="page-titles">'
+        f'<header class="page-head{" has-crumbs" if crumbs else ""}">{crumbs}<div class="page-title-row"><div class="page-titles">'
         f'<h1 class="page-title">{h(title)}</h1>'
         + (f'<p class="page-sub">{h(subtitle)}</p>' if subtitle else "")
         + "</div>"

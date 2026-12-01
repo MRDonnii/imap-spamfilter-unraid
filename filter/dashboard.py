@@ -128,7 +128,7 @@ RELOAD_FILE = STATE_DIR / "reload_requested"
 STATIC_DIR = Path(__file__).with_name("static")
 FAVICON_PATH = Path(__file__).with_name("favicon.png")
 
-FALLBACK_VERSION = "2.21.1"
+FALLBACK_VERSION = "2.22.0"
 DASHBOARD_PORT = 8080
 PBKDF2_ITERATIONS = 600_000
 SESSION_LIFETIME = 12 * 3600      # absolute
@@ -4735,7 +4735,7 @@ THEME_DARK = kit.THEME_DARK
 THEME_LIGHT = kit.THEME_LIGHT
 PWA_ICONS = (("icon-192.png", "192x192", "any"), ("icon-512.png", "512x512", "any"),
              ("icon-maskable-192.png", "192x192", "maskable"), ("icon-maskable-512.png", "512x512", "maskable"))
-SW_PRECACHE = ("app.css", "app.js", "icons.svg", "icon-192.png")
+SW_PRECACHE = ("app.css", "glass.css", "app.js", "glass.js", "icons.svg", "icon-192.png")
 
 
 @app.get("/manifest.webmanifest")

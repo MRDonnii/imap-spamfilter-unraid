@@ -63,7 +63,8 @@
   var root = document.documentElement;
   var mq = window.matchMedia ? window.matchMedia("(prefers-color-scheme: light)") : null;
   // theme-color (browser chrome / PWA title bar) = the page background of each style.
-  var BG = { command: { dark: "#0b0b0d", light: "#f7f7f8" }, aurora: { dark: "#070b16", light: "#f3f5fb" } };
+  var BG = { command: { dark: "#0b0b0d", light: "#f7f7f8" }, aurora: { dark: "#070b16", light: "#f3f5fb" },
+    glass: { dark: "#070b18", light: "#e6edf9" } };
 
   function stored(key, fallback, allowed) {
     var v = null;
@@ -71,7 +72,7 @@
     return allowed.indexOf(v) >= 0 ? v : fallback;
   }
   function storedTheme() { return stored(KEY, "dark", ["dark", "light", "system"]); }
-  function storedSkin() { return stored(SKIN_KEY, "command", ["command", "aurora"]); }
+  function storedSkin() { return stored(SKIN_KEY, "command", ["command", "aurora", "glass"]); }
   function storedNav() { return stored(NAVPOS_KEY, "side", ["side", "top"]); }
   function resolve(pref) {
     if (pref === "system") return mq && mq.matches ? "light" : "dark";
@@ -104,6 +105,19 @@
   applyLook();
   applyTheme(storedTheme());
   root.classList.add("js");
+  // 2.22 (Glas): the glass menu has its own rail (html.gl-rail), so the classic
+  // rail's class never applies to it. Same stored choice for both. On a narrow
+  // screen the glass menu is always a rail and opens on top of the page (peek).
+  var navMini = false, peek = false;
+  var narrow = window.matchMedia ? window.matchMedia("(max-width: 900px)") : null;
+  function isGlass() { return root.getAttribute("data-skin") === "glass"; }
+  function applyRail() {
+    var g = isGlass(), small = !!(narrow && narrow.matches);
+    if (!g || !small) peek = false;
+    root.classList.toggle("nav-mini", navMini && !g);
+    root.classList.toggle("gl-rail", g && (small ? !peek : navMini));
+    root.classList.toggle("gl-peek", peek);
+  }
   // 2.8.1: folded sidebar (icon rail), applied before first paint (this file
   // is a blocking <script> in <head>, so no flash of the wide menu). Shared
   // key name across the apps (2026-11-21): <app>.nav.collapsed; the old
@@ -117,6 +131,9 @@
     }
     if (localStorage.getItem(NAV_KEY) === "1") root.classList.add("nav-mini");
   } catch (e) { /* private mode */ }
+  navMini = root.classList.contains("nav-mini");
+  applyRail();
+  if (narrow && narrow.addEventListener) narrow.addEventListener("change", function () { SF.setPeek(false); });
   if (mq && mq.addEventListener) mq.addEventListener("change", function () { if (storedTheme() === "system") applyTheme("system"); });
 
   var SF = window.SF = {};
@@ -125,14 +142,26 @@
     applyTheme(pref);
   };
   SF.getTheme = storedTheme;
+  function lookChanged() {
+    applyRail();
+    document.dispatchEvent(new CustomEvent("sf:look"));
+  }
   SF.setSkin = function (skin) {
-    try { localStorage.setItem(SKIN_KEY, skin === "aurora" ? "aurora" : "command"); } catch (e) { /* private mode */ }
-    applyLook(); applyTheme(storedTheme());
+    try { localStorage.setItem(SKIN_KEY, skin === "aurora" || skin === "glass" ? skin : "command"); } catch (e) { /* private mode */ }
+    applyLook(); applyTheme(storedTheme()); lookChanged();
   };
+  SF.isGlass = isGlass;
+  // Open/close the glass menu on top of the page (narrow screens only).
+  SF.setPeek = function (on) { peek = !!on; lookChanged(); };
   SF.setNavPos = function (pos) {
     try { localStorage.setItem(NAVPOS_KEY, pos === "top" ? "top" : "side"); } catch (e) { /* private mode */ }
-    applyLook(); syncLook();
+    applyLook(); syncLook(); lookChanged();
   };
+  // The choice follows in other open tabs of this browser.
+  window.addEventListener("storage", function (e) {
+    if (e.key !== null && [KEY, SKIN_KEY, NAVPOS_KEY].indexOf(e.key) < 0) return;
+    applyLook(); applyTheme(storedTheme()); lookChanged();
+  });
 
   // ---------------------------------------------------------------- helpers
   function $(sel, ctx) { return (ctx || document).querySelector(sel); }
@@ -707,7 +736,7 @@
     var buttons = $$("[data-nav-toggle]");
     if (!buttons.length) return;
     function sync() {
-      var mini = root.classList.contains("nav-mini");
+      var mini = root.classList.contains("nav-mini") || root.classList.contains("gl-rail");
       var text = mini ? "Fold menuen ud" : "Klap menuen sammen";
       buttons.forEach(function (b) {
         b.setAttribute("aria-expanded", mini ? "false" : "true");
@@ -717,10 +746,12 @@
       });
     }
     function toggle() {
-      var mini = root.classList.toggle("nav-mini");
-      try { localStorage.setItem(NAV_KEY, mini ? "1" : "0"); } catch (e) { /* private mode */ }
-      sync();
+      if (isGlass() && narrow && narrow.matches) { SF.setPeek(!peek); return; }
+      navMini = !navMini;
+      try { localStorage.setItem(NAV_KEY, navMini ? "1" : "0"); } catch (e) { /* private mode */ }
+      lookChanged();
     }
+    document.addEventListener("sf:look", sync);
     buttons.forEach(function (b) { b.addEventListener("click", toggle); });
     // Ctrl+B / Cmd+B (shared rule): not while typing, and only where the side
     // menu is shown (desktop, menu in the side) - the button is hidden otherwise.

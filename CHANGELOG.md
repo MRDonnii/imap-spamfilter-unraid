@@ -1,5 +1,18 @@
 # Ændringslog
 
+## 2.22.0 — 2026-12-01 (beta)
+
+- **Nyt udseende "Glas":** Vælg det under Udseende → Stil ved siden af Command og Aurora (menuen, Min konto eller
+  Indstillinger). Siden skifter med det samme, og valget gemmes i browseren. Command er stadig standard, og Command og
+  Aurora ser ud som før. Glas har en svævende blå glasmenu, hvor den valgte side er en mørkegrå, hævet form, der løber
+  ud i en grå skinne. Alle sider, kort, tabeller, knapper, dialoger, beskeder og login følger med i lyst og mørkt.
+- **Menugrupperne er lukket fra start i Glas:** Tryk på fx Post eller System for at se undermenuerne; det huskes,
+  hvilke der er åbne. Menuen kan foldes til en smal skinne med runde ikoner og navne ved siden af.
+- Menuen i Glas viser, hvor mange postkasser der kører, og om der er fejl. Den blå knap henter siden igen og spørger
+  først, hvis du har skrevet noget, der ikke er gemt.
+- Skifter du udseende i én fane, følger de andre åbne faner med.
+- Kun brugerfladen er ændret; filteret og postkasserne er ikke rørt. Lavet af Claude AI.
+
 ## 2.21.1 — 2026-11-29 (beta)
 
 - **Black Friday-mappen følges overalt:** En mail i Black Friday-mappen, som senere viser sig at være spam eller

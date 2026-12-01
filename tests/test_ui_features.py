@@ -60,7 +60,7 @@ def test_admin_nav_is_grouped_by_task(env):
     admin = client_for(env, "admin")
     html = body(admin.get("/system"))
     side = html[html.index('<nav class="nav"'):html.index("</aside>")]
-    groups = re.findall(r'<div class="nav-group" data-nav-group="([a-z]+)">(.*?)</div>(?=<div class="nav-group"|</nav>)',
+    groups = re.findall(r'<div class="nav-group[^"]*" data-nav-group="([a-z]+)"[^>]*>(.*?)</div>(?=<div class="nav-group|</nav>)',
                         side)
     got = {k: re.findall(r'<a [^>]*href="([^"]+)"', g) for k, g in groups}
     assert got == {"start": ["/"], "post": ["/spam", "/messages", "/find", "/undo"],
