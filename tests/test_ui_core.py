@@ -41,7 +41,7 @@ def admin(client):
 def test_healthz_needs_no_auth(client):
     r = client.get("/healthz")
     assert r.status_code == 200
-    assert r.get_json() == {"ok": True, "version": "2.21.1"}
+    assert r.get_json() == {"ok": True, "version": "2.22.0"}
 
 
 def test_api_health_only_states(env, client):
@@ -85,7 +85,7 @@ def test_security_headers_and_cookie(client):
 def test_static_assets_cache_busted(admin):
     html = admin.get("/").get_data(as_text=True)
     m = re.search(r'href="(/static/app\.css\?v=[^"]+)"', html)
-    assert m and "2.21.1-" in m.group(1)
+    assert m and "2.22.0-" in m.group(1)
     assert re.search(r'<script src="/static/app\.js\?v=[^"]+"></script>', html)
     r = admin.get(m.group(1))
     assert r.status_code == 200
@@ -655,3 +655,64 @@ def test_search_in_top_bar_only_lists_a_users_own_pages():
     # every admin page has words to search on, and they are escaped attributes
     assert all(k in kit.SEARCH_WORDS for k, *_ in kit.nav_admin_items())
     assert 'data-search-words="' in kit._search_pages(True, {"name": "admin", "is_admin": True})
+
+# ---------------------------------------------------------------- 2.22: the look "Glas"
+
+
+def test_glass_is_a_third_look_and_command_stays_default(env, admin):
+    html = admin.get("/").get_data(as_text=True)
+    assert 'data-skin="command" data-nav="side"' in html
+    assert [v for v, *_ in kit.LOOK_SKINS] == ["command", "aurora", "glass"]
+    assert 'data-skin-set="glass"' in html and 'data-skin-set="glass"' in admin.get("/me").get_data(as_text=True)
+    # Both files are loaded before paint, after the base files, also on the login page.
+    for page in (html, dashboard.app.test_client().get("/login").get_data(as_text=True)):
+        head = page.split("</head>", 1)[0]
+        assert head.index("/static/app.css?v=") < head.index("/static/glass.css?v=")
+        assert head.index("/static/app.js?v=") < head.index("/static/glass.js?v=")
+    assert {"glass.css", "glass.js"} <= set(dashboard.SW_PRECACHE)
+
+
+def test_glass_menu_groups_are_closed_and_reuse_the_menu(env, admin):
+    """Every group starts closed (a button opens it); same links, one time each."""
+    side = _sidebar_of(admin.get("/messages").get_data(as_text=True))
+    groups = [(k, lbl) for k, lbl, _ in kit.NAV_GROUPS if lbl]
+    assert len(re.findall(r'<div class="nav-group[^"]*" data-nav-group="[a-z]+" data-closed>', side)) == len(groups)
+    for key, label in groups:
+        assert f'class="gl-head" aria-expanded="false" aria-controls="gl-{key}">' in side
+        assert f'<div class="gl-fold" id="gl-{key}">' in side and f"<span>{label}</span>" in side
+    assert 'class="nav-group has-active" data-nav-group="post"' in side
+    for _k, href, _l, _i in (i for _g, _lbl, its in kit.NAV_GROUPS for i in its):
+        assert len(re.findall(rf'<a class="nav-link[^"]*" href="{re.escape(href)}"', side)) == 1, href
+    assert "data-gl-refresh" in side and 'class="gl-status"' in side
+
+
+def test_glass_status_card():
+    def card(*states):
+        return kit.glass_status([{"name": str(i), "state": s} for i, s in enumerate(states)])
+
+    assert 'data-tone="ok"' in card("idle", "working") and "2 af 2 postkasser" in card("idle", "working")
+    assert "Alt kører" in card("idle", "paused") and "1 af 1 postkasse<" in card("idle", "paused")
+    bad = card("idle", "auth_failed")
+    assert 'data-tone="bad"' in bad and "1 postkasse har fejl" in bad and "1 af 2" in bad
+    assert 'data-tone="warn"' in card("idle", "stale")
+    assert "Ingen aktive postkasser" in card("paused") and "style=" not in bad
+
+
+def test_glass_css_never_touches_the_other_looks():
+    """Every rule in glass.css is bound to data-skin="glass"; only the parts
+    that belong to the glass menu are hidden elsewhere."""
+    import pathlib
+
+    css = (pathlib.Path(__file__).resolve().parent.parent / "filter" / "static" / "glass.css").read_text()
+    css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+    rules = [s.strip() for s in re.findall(r"([^{}]+)\{", css)]
+    free = {".gl-only, .gl-head", ".gl-fold, .gl-fold > div"}
+    for sel in rules:
+        if not sel or sel.startswith("@") or sel in ("to", "from") or sel in free:
+            continue
+        # commas inside :is()/:not() do not split the selector
+        parts = re.split(r",(?![^()]*\))", sel)
+        assert all(p.strip().startswith(':root[data-skin="glass"]') for p in parts), sel
+    assert "@import" not in css and "http://www.w3.org/2000/svg" in css
+    for need in ("prefers-reduced-motion", "prefers-reduced-transparency", "-webkit-backdrop-filter"):
+        assert need in css
