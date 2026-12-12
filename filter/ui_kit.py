@@ -2551,7 +2551,9 @@ def _tabbar(active: str, is_admin: bool, ui: Any, counts: dict, user: dict | Non
     more_active = cur_key in rest_keys
     out.append(f'<details class="tabbar-more" data-menu><summary class="tabbar-item{" is-active" if more_active else ""}">'
                f'<span class="tab-ic">{_icon("t-dots")}</span><span>Mere</span></summary>'
-               f'<div class="sheet" role="menu">{"".join(sheet)}</div></details>')
+               f'<div class="sheet" role="menu"><div class="sheet-head"><span>Menu</span>'
+               f'<button type="button" class="sheet-close" data-menu-close aria-label="Luk menuen">{_icon("x")}</button></div>'
+               f'{"".join(sheet)}</div></details>')
     return '<nav class="tabbar" aria-label="Navigation">' + "".join(out) + "</nav>"
 
 

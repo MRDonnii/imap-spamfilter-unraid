@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import re
 import time
+from pathlib import Path
 
 import pytest
 
@@ -44,6 +45,19 @@ def csp_clean(html: str, where: str) -> None:
 
 
 # --------------------------------------------------------------------- navigation
+
+
+def test_phone_tabbar_is_docked_in_every_look():
+    """2.22.1 (owner): the bottom menu is one docked bar, full width, the same
+    in every look: no look may override it, and nothing floats under it."""
+    static = Path(kit.__file__).parent / "static"
+    app, glass = (static / "app.css").read_text(), (static / "glass.css").read_text()
+    bar = app[app.index("  .tabbar {"):]
+    bar = bar[:bar.index("}")]
+    assert "left: 0; right: 0; bottom: 0" in bar and "env(safe-area-inset-bottom)" in bar
+    assert "backdrop-filter" not in bar  # would trap the fixed Mere card inside the bar
+    assert ".tabbar" not in glass and ".sheet" not in glass
+    assert "[data-menu-close]" in (static / "app.js").read_text()
 
 
 def _sidebar(html: str) -> str:
@@ -83,6 +97,10 @@ def test_admin_nav_is_grouped_by_task(env):
     for href in ("/undo", "/rules", "/training", "/ai", "/mailcheck", "/dmarc", "/accounts", "/users",
                  "/system", "/updates", "/settings", "/help", "/me"):
         assert f'href="{href}"' in sheet, href
+    # 2.22.1: the Mere card has a title and a close button with an icon
+    head = sheet[:sheet.index('<div class="sheet-group">')]
+    assert '<div class="sheet-head"><span>Menu</span>' in head
+    assert 'data-menu-close aria-label="Luk menuen"' in head and "<use" in head
     # Hjælp page lights the (?) button
     side = _sidebar(body(admin.get("/help")))
     assert 'class="icon-btn nav-help is-active"' in side

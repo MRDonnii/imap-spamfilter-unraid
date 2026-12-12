@@ -1,5 +1,13 @@
 # Ændringslog
 
+## 2.22.1 — 2026-12-12 (beta)
+
+- **Ny bundmenu på telefonen:** Menuen sidder nu helt nede i bunden i fuld bredde, ens i Command, Aurora og Glas (før
+  svævede den i Glas). Den valgte side har en streg øverst, farve og et let løftet ikon.
+- **"Mere" åbner som et kort over menuen** med overskrift, luk-knap og større felter med ikoner. Siden bagved bliver
+  mørk og sløret; tryk på den eller på krydset for at lukke.
+- Kun brugerfladen er ændret; filteret og postkasserne er ikke rørt. Lavet af Claude AI.
+
 ## 2.22.0 — 2026-12-01 (beta)
 
 - **Nyt udseende "Glas":** Vælg det under Udseende → Stil ved siden af Command og Aurora (menuen, Min konto eller
