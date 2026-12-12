@@ -587,6 +587,8 @@
   // ---------------------------------------------------------------- menus, modals, misc
   function initMenus() {
     document.addEventListener("click", function (e) {
+      var shut = e.target.closest && e.target.closest("[data-menu-close]");
+      if (shut) { var dm = shut.closest("details[data-menu]"); dm.removeAttribute("open"); dm.querySelector("summary").focus(); return; }
       $$("details[data-menu][open]").forEach(function (d) { if (!d.contains(e.target)) d.removeAttribute("open"); });
     });
     document.addEventListener("keydown", function (e) {

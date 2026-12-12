@@ -1044,42 +1044,63 @@ details.disclosure > summary:hover { color: var(--text); }
   .switcher-btn { height: 36px; padding: 0 10px; font-size: 13px; gap: 6px; }
   .switcher-label { max-width: 110px; }
   .switcher > .menu, .me-menu > .menu { position: fixed; left: 12px; right: 12px; top: calc(var(--header-h) + env(safe-area-inset-top) + 4px); width: auto; }
-  .main { padding: 16px 12px calc(88px + env(safe-area-inset-bottom)); }
+  .main { padding: 16px 12px calc(76px + env(safe-area-inset-bottom)); }
+  /* The bottom menu: docked edge to edge like an app's tab bar, the same in
+     every look. The active tab has the accent colour, a line on top and a
+     slightly raised icon. */
   .tabbar {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
-    padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); border-top: 1px solid var(--fd-border);
+    padding: 2px 2px env(safe-area-inset-bottom);
+    --dock-accent: color-mix(in srgb, var(--primary-t) 88%, var(--bright)); --dock-ink: color-mix(in srgb, var(--bright) 62%, var(--body));
   }
   /* The blur sits on a pseudo-element: on the bar itself it would make the bar
      the containing block of the (fixed) Mere sheet. */
-  .tabbar::before { content: ""; position: absolute; inset: 0; z-index: -1; background: color-mix(in srgb, var(--body) 88%, transparent);
-    backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
-  .tabbar-item { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 0; color: var(--dimmed);
-    font-size: 10.5px; font-weight: 500; cursor: pointer; list-style: none; -webkit-tap-highlight-color: transparent; }
+  .tabbar::before { content: ""; position: absolute; inset: 0; z-index: -1; border-top: 1px solid var(--fd-border);
+    background: color-mix(in srgb, var(--fd-card-solid, var(--body)) 97%, transparent); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
+  .tabbar-item { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    min-width: 0; min-height: 50px; padding: 5px 0 4px; color: var(--dock-ink); font-size: 10.5px; font-weight: 600; line-height: 1.15;
+    letter-spacing: -.01em; white-space: nowrap; cursor: pointer; list-style: none; -webkit-tap-highlight-color: transparent; }
   .tabbar-item::-webkit-details-marker { display: none; }
-  .tab-ic { position: relative; display: inline-flex; }
-  .tabbar-item .icon { width: 22px; height: 22px; stroke-width: 1.7; }
-  .tabbar-item.is-active, .tabbar-more[open] > .tabbar-item { color: var(--primary); font-weight: 600; }
+  .tab-ic { position: relative; display: inline-flex; transition: transform .25s cubic-bezier(.2, .8, .2, 1); }
+  .tabbar-item .icon { width: 22px; height: 22px; stroke-width: 1.8; }
+  .tabbar-item.is-active, .tabbar-more[open] > .tabbar-item { color: var(--dock-accent); font-weight: 700; }
+  .tabbar-item.is-active .tab-ic, .tabbar-more[open] > .tabbar-item .tab-ic { transform: translateY(-2px) scale(1.08); }
+  .tabbar-item.is-active::before, .tabbar-more[open] > .tabbar-item::before { content: ""; position: absolute; top: -2px; left: 28%; right: 28%; height: 2px;
+    border-radius: 0 0 2px 2px; background: var(--dock-accent); }
+  .tabbar-item:focus-visible { outline: 2px solid var(--dock-accent); outline-offset: -3px; border-radius: 10px; }
   .tab-dot { position: absolute; top: -4px; right: -10px; min-width: 16px; height: 16px; border-radius: 8px; padding: 0 4px; font: 600 10px/16px var(--font);
     font-style: normal; text-align: center; background: var(--fd-bad); color: #fff; }
   .tabbar-more { position: static; }
-  .tabbar:has(.tabbar-more[open]) a.tabbar-item.is-active { color: var(--dimmed); font-weight: 500; }
-  /* "Mere" opens Fleetdeck's navbar full screen (AppShell navbar on the phone) */
+  .tabbar:has(.tabbar-more[open]) a.tabbar-item.is-active { color: var(--dock-ink); font-weight: 600; }
+  .tabbar:has(.tabbar-more[open]) a.tabbar-item.is-active::before { display: none; }
+  .tabbar:has(.tabbar-more[open]) a.tabbar-item.is-active .tab-ic { transform: none; }
+  /* "Mere" opens the rest of the menu as a card just above the bar. The dimmed
+     page behind it belongs to the summary, so a tap there closes the card. */
+  .tabbar-more[open] > .tabbar-item::after { content: ""; position: fixed; inset: 0; z-index: -2; background: rgb(2 6 23 / 58%);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); cursor: default; }
   .sheet {
-    position: fixed; left: 0; right: 0; top: calc(var(--header-h) + env(safe-area-inset-top)); bottom: calc(62px + env(safe-area-inset-bottom)); z-index: -1;
-    padding: 12px; overflow: auto; background: var(--fd-side); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
-    display: flex; flex-direction: column; gap: 2px; animation: fade .16s var(--ease);
+    position: fixed; left: 50%; bottom: calc(62px + env(safe-area-inset-bottom)); z-index: 1; transform: translateX(-50%);
+    width: min(370px, calc(100% - 24px)); max-height: min(74vh, 620px); max-height: min(74dvh, 620px); padding: 0 14px 14px; overflow-y: auto; overscroll-behavior: contain;
+    display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--fd-border); border-radius: 22px; background: var(--fd-card-solid, var(--menu-bg));
+    box-shadow: 0 24px 60px rgb(2 6 23 / 45%); animation: dock-pop .18s cubic-bezier(.2, .8, .2, 1);
   }
-  [data-skin="command"] .sheet { background: var(--fd-side); }
-  [data-theme="light"][data-skin="aurora"] .sheet { background: rgba(255, 255, 255, .94); }
-  [data-theme="dark"][data-skin="aurora"] .sheet { background: rgba(10, 14, 28, .96); }
-  .sheet-group { font-size: 11px; font-weight: 600; color: var(--dimmed); text-transform: uppercase; letter-spacing: .06em; padding: 14px 10px 6px; opacity: .8; }
-  .sheet-item { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 10px; border-radius: 8px; color: var(--dimmed);
-    font: 500 16px/1.3 var(--font); width: 100%; background: none; border: 0; text-align: left; cursor: pointer; }
-  .sheet-item .icon { width: 20px; height: 20px; stroke-width: 1.6; }
-  .sheet-item.is-active { background: var(--primary-light); color: var(--text); font-weight: 600; }
-  .sheet-item.is-active .icon { color: var(--primary); }
+  .sheet-head { position: sticky; top: 0; z-index: 1; flex: none; display: flex; align-items: center; justify-content: space-between; margin: 0 -14px -4px;
+    padding: 10px 10px 6px 18px; background: inherit; color: var(--bright); font-size: 13px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+  .sheet-close { width: 40px; height: 40px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--dock-accent); cursor: pointer; }
+  .sheet-close .icon { width: 20px; height: 20px; }
+  .sheet-group { flex: none; padding: 8px 4px 0; color: var(--dock-ink); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+  .sheet > form { flex: none; }
+  .sheet-item { flex: none; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 8px 12px; border: 1px solid var(--fd-border); border-radius: 14px;
+    background: color-mix(in srgb, var(--bright) 4%, transparent); color: var(--bright); font: 600 14.5px/1.3 var(--font); text-align: left; cursor: pointer; }
+  .sheet-item .icon:first-child { flex: none; width: 34px; height: 34px; padding: 7px; border-radius: 10px; stroke-width: 1.8;
+    background: color-mix(in srgb, var(--dock-accent) 14%, transparent); color: var(--dock-accent); }
+  .sheet-item.is-active { border-color: color-mix(in srgb, var(--dock-accent) 55%, transparent); background: color-mix(in srgb, var(--dock-accent) 16%, transparent); }
+  .sheet-item.is-active .icon:first-child { background: color-mix(in srgb, var(--dock-accent) 28%, transparent); }
+  .sheet-item:focus-visible, .sheet-close:focus-visible { outline: 2px solid var(--dock-accent); outline-offset: -2px; }
   .sheet-caret { display: none; }
   .sheet-logout { color: var(--red-t); }
+  .sheet-logout .icon:first-child { background: color-mix(in srgb, var(--red-t) 14%, transparent); color: var(--red-t); }
+  @keyframes dock-pop { from { opacity: 0; transform: translate(-50%, 14px) scale(.97); } }
   .foot { display: none; }
   .page-head { margin-bottom: 16px; }
   .page-title { font-size: 22px; }
@@ -1102,8 +1123,8 @@ details.disclosure > summary:hover { color: var(--text); }
   .hero-title { font-size: 19px; }
   .hero-actions { width: 100%; }
   .hero-actions .btn { flex: 1; }
-  .toasts { right: 12px; left: 12px; width: auto; bottom: calc(80px + env(safe-area-inset-bottom)); }
-  .bulkbar { bottom: calc(78px + env(safe-area-inset-bottom)); width: 100%; padding: 8px; gap: 6px; border-radius: var(--rx-lg); }
+  .toasts { right: 12px; left: 12px; width: auto; bottom: calc(66px + env(safe-area-inset-bottom)); }
+  .bulkbar { bottom: calc(62px + env(safe-area-inset-bottom)); width: 100%; padding: 8px; gap: 6px; border-radius: var(--rx-lg); }
   .bulkbar .btn { flex: 1 1 auto; }
   .bulk-count { width: 100%; padding: 2px 4px 4px; }
   .filters .input-icon, .filters .select-wrap { flex: 1 1 100%; min-width: 0; }
@@ -1661,7 +1682,7 @@ html:not(.js) .js-only { display: none !important; }
 @media (max-width: 759px) {
   .main { padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); }
   .topbar { padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); }
-  .tabbar { padding-left: max(6px, env(safe-area-inset-left)); padding-right: max(6px, env(safe-area-inset-right)); }
+  .tabbar { padding-left: max(2px, env(safe-area-inset-left)); padding-right: max(2px, env(safe-area-inset-right)); }
   .enroll-qr .qr-tile { width: 156px; }
   .enroll { grid-template-columns: minmax(0, 1fr); grid-template-areas: "open" "key" "qr"; }
   .codes-grid { gap: 6px; }
@@ -2823,3 +2844,5 @@ html:not(.js) .js-only { display: none !important; }
 .trial-found > summary { cursor: pointer; color: var(--text-2); font-size: 13px; }
 .trial-recent { margin: 6px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
 .trial-recent a { color: var(--text); }
+
+@media (prefers-reduced-motion: reduce) { .sheet { animation: none; } .tab-ic { transition: none; } }
