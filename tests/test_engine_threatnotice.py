@@ -345,7 +345,7 @@ def test_admin_alert_once_per_mail_and_rate_limited(eng, monkeypatch):
     assert catch(h)
     assert len(m.calls) == 1
     c = m.calls[0]
-    assert c.kind == "alert" and c.subject == "Spamfilter: Konto acct: farlig mail stoppet"
+    assert c.kind == "threats" and c.subject == "Spamfilter: Konto acct: farlig mail stoppet"
     assert "Virus fra a…@evil\u2024example" in c.text
     assert "http" not in c.text and "evil.example" not in c.text and "Se http" not in c.text
     assert h.events("threat_alert_mailed") == [("threat_alert_mailed", None, "items=1")]

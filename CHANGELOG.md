@@ -1,5 +1,12 @@
 # Ændringslog
 
+## 2.23.1 — 2026-12-13 (beta)
+
+- **Færre mails om farlige mails:** Mailen "farlig mail stoppet" til administratoren har fået sin egen type,
+  "Farlig mail stoppet", under Indstillinger → Notifikationer, og den er slået fra som standard. Mailene er allerede
+  flyttet væk, så der skal ikke komme en mail om hver bølge; de står i ugerapporten og under Fanget spam.
+  "Alarmer" bruges nu kun til rigtige problemer som en container, der er nede, eller et afvist login.
+
 ## 2.23.0 — 2026-12-13 (beta)
 
 - **Filteret husker afsendere, der er kaldt spam:** Har nogen trykket "Det er spam" (eller flyttet en mail til Junk)
