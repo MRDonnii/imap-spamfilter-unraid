@@ -588,3 +588,9 @@ def test_cli_runs_as_a_script_without_network(env, tmp_path):
                          capture_output=True, text=True, timeout=60)
     assert out.returncode == 3, out.stderr
     assert "Traceback" not in out.stderr
+
+
+def test_threats_kind_is_off_by_default(env):
+    # 2.23.1: stopped threats get their own kind, off until the admin turns it on.
+    assert "threats" in mailer.KINDS and mailer.KIND_LABELS["threats"]
+    assert mailer.get_routes()["threats"] == {"on": False, "to": []}

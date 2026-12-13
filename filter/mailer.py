@@ -138,10 +138,13 @@ PROVIDERS: tuple[dict, ...] = (
      "imap_hosts": ("mail.scannet.dk",)},
 )
 
-KINDS = ("alert", "digest", "weekly", "security")
-KIND_LABELS = {"alert": "Alarmer", "digest": "Daglig opsummering", "weekly": "Ugerapport", "security": "Sikkerhed"}
+KINDS = ("alert", "threats", "digest", "weekly", "security")
+KIND_LABELS = {"alert": "Alarmer", "threats": "Farlig mail stoppet", "digest": "Daglig opsummering",
+               "weekly": "Ugerapport", "security": "Sikkerhed"}
 KIND_HINTS = {
     "alert": "Container nede, login afvist, sikkerhedsbremsen og andre problemer – og når de er løst igen.",
+    "threats": ("En mail, hver gang virus, en farlig vedhæftning eller phishing er stoppet. Slået fra som "
+                "standard: mailene er allerede flyttet væk, og de står i ugerapporten og under Fanget spam."),
     "digest": "Hver morgen: gårsdagens tal for hver postkasse – som mail, ud over Unraid-notifikationen.",
     "weekly": ("Mandag: ugerapporten som mail – uafhængigt af, om den også lægges i indbakken "
                "(se Ugerapport)."),
@@ -1046,7 +1049,7 @@ def _enqueue(kind: str, recipients: list[str], subject: str, text: str, html: st
 
 def notify(kind: str, subject: str, text: str, html: str | None = None,
            recipients: Iterable[str] | None = None) -> dict:
-    """Queue a notification. kind: alert|digest|weekly|security.
+    """Queue a notification. kind: alert|threats|digest|weekly|security.
     recipients=None -> the configured recipients of that kind (must be
     turned on). Never raises: {ok, code, text, queued, ids}."""
     try:

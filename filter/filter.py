@@ -68,7 +68,7 @@ if __name__ == "__main__":
 # Constants
 # ---------------------------------------------------------------------------
 
-VERSION = "2.23.0"
+VERSION = "2.23.1"
 SCORE_VERSION = 2  # A4: scores computed with the 2.0 sender context
 
 CONFIG_PATH = Path(os.environ.get("CONFIG_PATH", "/app/accounts.yml"))
@@ -9118,7 +9118,8 @@ def maybe_send_threat_notice(client: IMAPClient, db: Db, log: logging.Logger, ac
 
 
 def _threat_admin_alert(db: Db, acc: Account, *, now: float | None = None) -> bool:
-    """Admin alert mail (mailer.notify kind 'alert') for virus, dangerous
+    """Admin mail (mailer.notify kind 'threats', off by default so stopped
+    threats never flood the admin's inbox) for virus, dangerous
     attachments and phishing/malware links that were moved away. Only when
     SMTP is set up; each mail is alerted at most once, at most one alert per
     mailbox per 30 min and THREAT_ALERT_MAX_PER_HOUR in total. The text holds
@@ -9163,7 +9164,7 @@ def _threat_admin_alert(db: Db, acc: Account, *, now: float | None = None) -> bo
               "Mailene er ikke åbnet og ikke slettet. Se dem under Fanget spam i WebUI'en; "
               "kun en administrator kan frigive dem."]
     try:
-        res = m.notify("alert", subject, "\n".join(lines))
+        res = m.notify("threats", subject, "\n".join(lines))
     except Exception as ex:  # noqa: BLE001
         logging.getLogger(acc.name).warning("threat alert mail failed: %s", type(ex).__name__)
         return False
