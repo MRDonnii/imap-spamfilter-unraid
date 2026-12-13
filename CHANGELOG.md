@@ -1,5 +1,22 @@
 # Ændringslog
 
+## 2.23.0 — 2026-12-13 (beta)
+
+- **Filteret husker afsendere, der er kaldt spam:** Har nogen trykket "Det er spam" (eller flyttet en mail til Junk)
+  for en afsender, bliver nye mails fra samme afsender i samme postkasse fanget af sig selv, når de ligger tæt på
+  grænsen (op til 4 point under). Frigiver nogen senere en mail fra afsenderen, glemmer filteret det igen. Virus og
+  phishing følger stadig de faste regler. Kan slås fra eller sættes til Prøv under Indstillinger → Nye beskyttelser
+  ("Husk afsendere, der er kaldt spam"); standard er Til.
+- **Kun det tvivlsomme skal ses på:** Ligner en ny mail fra sådan en afsender almindelig post (langt under grænsen
+  eller fra en kontakt), lukkes den ind og vises i et nyt kort "Tjek disse: afsendere, du har kaldt spam før" – én
+  række pr. afsender, ikke pr. mail. Det samme gælder mails, der kun blev fanget på kanten. "Spam – bloker afsender"
+  flytter mailene til Spamfilter-mappen og blokerer afsenderen i den postkasse; "Ikke spam" lægger dem tilbage og
+  får filteret til at glemme afsenderen. Man svarer altså én gang pr. afsender.
+- **Afgjort spam beder ikke om noget:** Fanget spam fra en afsender, der er kaldt spam før, er blokeret eller
+  bekræftet, får mærket "Afgjort" i listen og kan ikke længere swipes til "Det er spam" – der er intet at bekræfte.
+  Frigiv, Tillad og Fjern regel er der stadig, hvis filteret har taget fejl.
+- Lavet af Claude AI.
+
 ## 2.22.2 — 2026-12-13 (beta)
 
 - **Hurtigere sideskift:** Et tryk på menuen svarer nu med det samme: en tynd streg løber hen over toppen, og det

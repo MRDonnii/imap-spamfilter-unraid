@@ -31,8 +31,12 @@ FEATURES: dict[str, dict[str, str]] = {
                   "text": "Afsenderdomænet er under 30 dage gammelt (slås op i det offentlige domæneregister)."},
     "payphish": {"title": "Betalings- og kontophishing",
                  "text": "Emne om betaling, konto, abonnement, domæne eller MitID fra en afsender med faretegn."},
+    # 2.23.0 (remembered.py): default Til.
+    "remember": {"title": "Husk afsendere, der er kaldt spam",
+                 "text": "Ny mail fra en afsender, nogen har kaldt spam i samme postkasse, bliver fanget, når den "
+                         "ligger tæt på grænsen. Ligner den almindelig post, kommer den i Tjek disse i stedet."},
 }
-DEFAULTS = {"mixscript": "on", "domainage": "on", "payphish": "on"}
+DEFAULTS = {"mixscript": "on", "domainage": "on", "payphish": "on", "remember": "on"}
 MODE_TEXT = {"off": "Fra", "shadow": "Prøv", "on": "Til"}
 _CACHE: dict[str, tuple[float, str]] = {}
 CACHE_S = 30.0

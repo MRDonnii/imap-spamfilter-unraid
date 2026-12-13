@@ -55,6 +55,7 @@ import decisionpolicy
 import holdout
 import decisiontrace
 import policytrial
+import remembered
 
 # A1: the container runs `python -u filter.py`, so this module is __main__.
 # Register it under its import name too so `import filter` in services,
@@ -67,7 +68,7 @@ if __name__ == "__main__":
 # Constants
 # ---------------------------------------------------------------------------
 
-VERSION = "2.22.2"
+VERSION = "2.23.0"
 SCORE_VERSION = 2  # A4: scores computed with the 2.0 sender context
 
 CONFIG_PATH = Path(os.environ.get("CONFIG_PATH", "/app/accounts.yml"))
@@ -5553,6 +5554,14 @@ def _score_message(db: Db, acc: Account, raw: bytes, *, msgid: str, prior: sqlit
         bonus.append({"n": "TH_ENCRYPTED_ARCHIVE", "s": ENCRYPTED_ARCHIVE_SCORE, "o": [encrypted[0][:120]]})
         final = round(final + ENCRYPTED_ARCHIVE_SCORE, 3)
         names = names | {"TH_ENCRYPTED_ARCHIVE"}
+    # 2.23.0 (remembered.py): a sender a person called spam in this mailbox.
+    rem = remembered_symbol(db, acc, sender or envelope_from, final, thr, names, threat)
+    if rem is not None:
+        bonus.append(rem)
+        final = round(final + rem["s"], 3)
+        names = names | {rem["n"]}
+        events.append(("remember_hit" if rem["n"] != remembered.SYMBOL_TRIAL else "remember_trial",
+                       f"{rem['n']} {'/'.join(str(o) for o in rem.get('o') or [])}"))
     decision = _decide(db, acc, prior, sender or envelope_from, final, names, flags,
                        from_header=bool(sender), threshold=thr, auth=auth,
                        aged_unverified=aged and aged_unverified(ctx, auth, sender or envelope_from, names),
@@ -5562,6 +5571,30 @@ def _score_message(db: Db, acc: Account, raw: bytes, *, msgid: str, prior: sqlit
                   decision=decision, symbols=symbols, sender=sender, subject=subject,
                   envelope_from=envelope_from, threat=threat, threat_detail=threat_detail, trust=trust,
                   ckey=ckey, own_event=own_event, attach=info, events=events, attach_rule_id=attach_rule_id)
+
+
+def remembered_symbol(db: Db, acc: Account, sender: str | None, final: float, thr: float,
+                      names: frozenset, threat: str | None) -> dict | None:
+    """2.23.0: TH_USER_JUDGED(_LOW) per remembered.symbol(); in Prøv only
+    TH_USER_JUDGED_TRIAL (0 points), Fra = nothing. Never raises."""
+    if not sender:
+        return None
+    try:
+        import trialmode  # noqa: PLC0415
+
+        mode = trialmode.mode(db.conn, "remember")
+        if mode == "off":
+            return None
+        sym = remembered.symbol(remembered.cached(db.conn, str(DB_PATH), acc.name), sender, final, thr,
+                                names, threat)
+    except Exception as ex:  # noqa: BLE001 - an optional signal never breaks a scan
+        logging.getLogger(acc.name).warning("remembered senders unavailable: %s", type(ex).__name__)
+        return None
+    if sym is None:
+        return None
+    if mode != "on":
+        return {"n": remembered.SYMBOL_TRIAL, "s": 0.0, "o": [*(sym.get("o") or []), f"ville give {sym['s']:g}"]}
+    return sym
 
 
 # Contact trust symbols that make a sender a "contact" (B17 encrypted
