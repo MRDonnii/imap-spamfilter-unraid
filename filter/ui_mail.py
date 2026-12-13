@@ -872,9 +872,17 @@ def mail_row(r: Any, thresholds: dict[str, float], accounts: dict[str, Any], *,
     meta_chips.append(trust_chips(r, view))
     reasons = _reason_chips(r["symbols"], sender=_rget(r, "sender")) if action not in ("none", "allowlisted") else ""
     actions = swipe = plan_attrs = ""
+    decided = loc == "junk" and not threat and decided_spam(r, thr)
+    if decided:
+        meta_chips.append('<span class="chip tone-neutral chip-decided" title="Filteret er sikker. Du skal ikke '
+                          'gøre noget. Åbn mailen eller swipe til højre, hvis den skal frigives.">Afgjort</span>')
     if acc is not None and loc != "gone":
         here = _here(view)
         plan = swipe_plan(account=account, loc=loc, view=view, verdict=verdict, threat=threat)
+        if decided:
+            # 2.23 (A): nothing to confirm - no "Det er spam" swipe; the buttons
+            # that CORRECT the filter (Frigiv, Tillad, Fjern regel) stay.
+            plan.pop("left", None)
         actions = _row_actions(key=key, account=account, loc=loc, view=view, pattern=pattern, rule=rule,
                                verdict=verdict, here=here, threat=threat, swipe=plan)
         swipe = swipe_forms(plan, key=key, view=view, next_url=here, rendered=actions)
@@ -1369,6 +1377,27 @@ def _judged() -> Any:
     return judged
 
 
+def _remembered() -> Any:
+    import remembered  # noqa: PLC0415
+
+    return remembered
+
+
+# 2.23 (A): a caught mail nobody needs to confirm: a person already called
+# the sender spam (TH_USER_JUDGED), a block rule caught it, or it is
+# confirmed spam. Measured: 290 of 392 "Det er spam" in 30 days were on such
+# mail that was already in the Spamfilter folder.
+DECIDED_JUNK_ACTIONS = ("moved_to_junk", "pending_move", "flagged", "flag")
+
+
+def decided_spam(r: Any, thr: float) -> bool:  # noqa: ARG001 - thr kept for callers / later margins
+    if str(_rget(r, "our_action") or "") not in DECIDED_JUNK_ACTIONS or _rget(r, "user_verdict") == "ham":
+        return False
+    if _rget(r, "user_verdict") == "spam" or str(_rget(r, "rule_hit") or "").startswith("block:"):
+        return True
+    return bool(_remembered().decided(kit.parse_symbols(_rget(r, "symbols"))))
+
+
 def _judged_spam() -> set[str]:
     """judged.judged_spam() once per request."""
     if "_judged_spam" not in g:
@@ -1459,6 +1488,8 @@ def review_items(selected: str, *, limit: int | None = None) -> list[tuple[Any, 
     for r in rows:
         account = str(r["account"])
         acc = accounts.get(account)
+        if "TH_USER_JUDGED" in str(r["symbols"] or "") and _remembered().needs_look(kit.parse_symbols(r["symbols"])):
+            continue  # 2.23: shown once per sender in "afsendere, du har kaldt spam før"
         if acc is None or row_threat(r)[0] or _rget(r, "zapped_at"):
             # 2.3: a dangerous mail (B16) or a rescan catch with a new
             # blocklist hit (B19) is never offered as "maybe not spam".
@@ -1612,8 +1643,9 @@ def _junk_notes(selected: str, here: str) -> str:
     if not ui.is_admin():
         return ""
     import ui_junkrules  # noqa: PLC0415 - registered at the end of this module
+    import ui_remembered  # noqa: PLC0415 - registered at the end of this module
 
-    return ui_junkrules.section(selected, here)
+    return ui_remembered.section(selected, here) + ui_junkrules.section(selected, here)
 
 
 WELCOME_KEY = "welcome_done:{}"
@@ -4569,6 +4601,7 @@ def api_status():
 import ui_tools  # noqa: E402,F401
 import ui_contacts  # noqa: E402,F401  (2.3: Kendte kontakter + Vedhæftninger under Regler)
 import ui_junkrules  # noqa: E402,F401  (2.12 #8/#9: Tjek disse → regler og flytninger til Junk)
+import ui_remembered  # noqa: E402,F401  (2.23: Tjek disse → afsendere, der er kaldt spam før)
 import ui_lookalike  # noqa: E402  (B22: Beskyttede domæner, Oversigt item, detail button)
 import ui_namespoof  # noqa: E402  (2.7: Beskyttede navne, Oversigt item, detail button)
 import ui_campaigns  # noqa: E402  (2.6: block suggestions + protected inbox watch on Oversigt)

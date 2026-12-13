@@ -313,6 +313,10 @@ SYMBOL_TEXT: dict[str, str] = {
     "TH_ESTABLISHED": "Fast afsender – har skrevet til dig mange gange fra samme system",
     "TH_PROVIDER_FLAG_TRUSTED": "Udbyderens spam-markering tæller mindre – afsenderen er kendt i forvejen",
     "TH_FIRST_CONTACT": "Første mail fra denne afsender",
+    # 2.23.0 (remembered.py)
+    "TH_USER_JUDGED": "Afsenderen er kaldt spam før i denne postkasse",
+    "TH_USER_JUDGED_LOW": "Afsenderen er kaldt spam før, men mailen ligner almindelig post – kig på den",
+    "TH_USER_JUDGED_TRIAL": "Prøv: afsenderen er kaldt spam før i denne postkasse (giver ingen point)",
     # 2.3 (B16/B17) threats and attachments
     "TH_ATTACH_BLOCK": "Farlig vedhæftning – filtypen blokeres altid",
     "TH_ATTACH_ALLOWED": "Farlig vedhæftning tilladt for afsenderen",
@@ -536,6 +540,7 @@ _SYMBOL_PREFIXES: tuple[tuple[str, str], ...] = (
 
 # Plain words for a Bruger: a few calm sentences, no technical names.
 PLAIN_BAYES = "Ligner spam, som filteret har set før"
+PLAIN_USER_JUDGED = "Du har kaldt afsenderen spam før"
 PLAIN_AUTH = "Afsenderen kunne ikke bevise, at mailen er ægte"
 PLAIN_HOST = "Sendt fra en server, der er kendt for spam"
 PLAIN_LINKS = "Indeholder links til kendte spam- eller svindelsider"
@@ -594,6 +599,7 @@ _PLAIN_EXACT: dict[str, str] = {
     "TH_ENCRYPTED_ARCHIVE": PLAIN_ENCRYPTED, "MIME_ENCRYPTED_ARCHIVE": PLAIN_ENCRYPTED,
     "URLHAUS_MALWARE_URL": PLAIN_MALWARE, "DBL_MALWARE": PLAIN_MALWARE,
     "TH_FIRST_CONTACT": PLAIN_FIRST,
+    "TH_USER_JUDGED": PLAIN_USER_JUDGED,
     "TH_LOOKALIKE_DOMAIN": PLAIN_LOOKALIKE, "TH_LOOKALIKE_URL": PLAIN_LOOKALIKE_URL,
     "TH_AI_SPAM": PLAIN_AI,
     "TH_NAME_SPOOF": PLAIN_NAME_SPOOF,
