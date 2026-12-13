@@ -3730,14 +3730,22 @@ def bayes_repair_candidates(account: str | None = None, *, scope: str = "learned
                     f"SELECT account, message_id, sender, subject, received_at, current_folder, our_score, "
                     f"symbols, user_verdict, our_action, provider_flag, rule_hit FROM messages WHERE 1=1 {acc_sql}",
                     acc_args):
-                rows[(r["account"], r["message_id"])] = dict(r)
+                # 2.22.2: only rows the loop below can use are copied (most
+                # mail was never learned as ham) - same result, far less work.
+                key = (r["account"], r["message_id"])
+                if scope != "all" and cls.get(key, (None,))[0] != "ham":
+                    continue
+                rows[key] = dict(r)
             calib: dict[tuple[str, str], dict[str, Any]] = {}
             if _table_exists(conn, "calibration_results"):
                 for r in conn.execute(
                         f"SELECT job_id, account, folder, message_id, final_score, symbols, sender, subject, "
                         f"received_at, provider_flag FROM calibration_results WHERE 1=1 {acc_sql} "
                         f"ORDER BY job_id", acc_args):
-                    calib[(r["account"], r["message_id"])] = dict(r)  # newest job wins
+                    key = (r["account"], r["message_id"])
+                    if scope != "all" and cls.get(key, (None,))[0] != "ham":
+                        continue
+                    calib[key] = dict(r)  # newest job wins
     except sqlite3.Error as ex:
         log.warning("bayes_repair_candidates failed: %s", type(ex).__name__)
         return out
@@ -5087,9 +5095,9 @@ def attachment_policy(*, engine: Any = None) -> dict[str, Any]:
                            "custom": False, "per_account": {}, "max": getattr(eng, "ATTACHMENT_BLOCK_MAX", 100),
                            "help": ATTACHMENT_HELP}
     try:
-        import yaml  # noqa: PLC0415
+        import yamlcache  # noqa: PLC0415
 
-        raw = yaml.safe_load(Path(eng.CONFIG_PATH).read_text(encoding="utf-8")) or {}
+        raw = yamlcache.safe_load(Path(eng.CONFIG_PATH).read_text(encoding="utf-8")) or {}
     except Exception:
         return out
     defaults = raw.get("defaults") or {}
@@ -5216,9 +5224,9 @@ def _lk_event(conn: sqlite3.Connection, event: str, detail: str) -> None:
 
 def _lk_raw_config(eng: Any) -> dict:
     try:
-        import yaml  # noqa: PLC0415
+        import yamlcache  # noqa: PLC0415
 
-        raw = yaml.safe_load(Path(eng.CONFIG_PATH).read_text(encoding="utf-8")) or {}
+        raw = yamlcache.safe_load(Path(eng.CONFIG_PATH).read_text(encoding="utf-8")) or {}
     except Exception:
         return {}
     return raw if isinstance(raw, dict) else {}
@@ -6255,9 +6263,9 @@ def _old_spam_learn_list(conn: sqlite3.Connection, accounts: set[str], spam_fold
 
 
 def _raw_config(eng: Any) -> dict[str, Any]:
-    import yaml  # noqa: PLC0415
+    import yamlcache  # noqa: PLC0415
 
-    raw = yaml.safe_load(Path(eng.CONFIG_PATH).read_text(encoding="utf-8")) or {}
+    raw = yamlcache.safe_load(Path(eng.CONFIG_PATH).read_text(encoding="utf-8")) or {}
     if not isinstance(raw, dict):
         raise ValueError("config is not a mapping")
     return raw

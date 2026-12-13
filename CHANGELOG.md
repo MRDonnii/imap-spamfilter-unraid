@@ -1,5 +1,17 @@
 # Ændringslog
 
+## 2.22.2 — 2026-12-13 (beta)
+
+- **Hurtigere sideskift:** Et tryk på menuen svarer nu med det samme: en tynd streg løber hen over toppen, og det
+  valgte punkt lyser op (på telefonen bliver fanen i bundmenuen valgt med det samme), mens næste side hentes. Før
+  skete der intet, før den nye side var klar, så en langsom telefon så ud til at hænge.
+- **Siderne bygges hurtigere på serveren:** Postkasseopsætningen blev læst og fortolket op til otte gange for én
+  side (og igen ved hver statusopdatering hvert 15. sekund); nu sker det én gang, og en ændret fil læses altid
+  igen. To nye databaseindeks gør opslagene bag "Fanget spam" og "Indstillinger" langt hurtigere, og forslag til
+  Bayes-reparation på "Træning" springer mails over, der aldrig kan komme med. Indstillinger går fra ca. 350 til
+  90 ms, Kontakter fra 165 til 45 ms og Min konto fra 75 til 30 ms.
+- Filteret, reglerne og postkasserne virker som før; kun hastigheden er ændret. Lavet af Claude AI.
+
 ## 2.22.1 — 2026-12-12 (beta)
 
 - **Ny bundmenu på telefonen:** Menuen sidder nu helt nede i bunden i fuld bredde, ens i Command, Aurora og Glas (før

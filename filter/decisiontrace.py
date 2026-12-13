@@ -16,7 +16,8 @@ SCHEMA = '''CREATE TABLE IF NOT EXISTS decision_traces (
  id INTEGER PRIMARY KEY, account TEXT NOT NULL, message_key TEXT NOT NULL,
  stage TEXT NOT NULL, created_at INTEGER NOT NULL, digest TEXT NOT NULL,
  snapshot TEXT NOT NULL, UNIQUE(account, message_key, stage, digest));
- CREATE INDEX IF NOT EXISTS idx_decision_traces_account ON decision_traces(account, stage, id);'''
+ CREATE INDEX IF NOT EXISTS idx_decision_traces_account ON decision_traces(account, stage, id);
+ CREATE INDEX IF NOT EXISTS idx_decision_traces_msg ON decision_traces(account, message_key, stage, id);'''
 
 
 def _get(row, key, default=None):

@@ -18,6 +18,7 @@ here; hidden mail stays in the Spamfilter folder and in the spam list.
 
 from __future__ import annotations
 
+import functools
 import sqlite3
 from email.utils import parseaddr
 from typing import Any, Iterable
@@ -26,9 +27,15 @@ JUDGED_DAYS = 180
 HAM_ACTIONS = ("manual_release", "user_rescued")
 
 
+@functools.lru_cache(maxsize=8192)
+def _address(sender: str) -> str:
+    """The lower-case address of a From value (parseaddr is slow; 2.22.2)."""
+    return (parseaddr(sender)[1] or "").strip().lower()
+
+
 def sender_key(sender: Any) -> str | None:
     """'dom:zoo-friends.help' / 'addr:x@gmail.com' / None."""
-    addr = (parseaddr(str(sender or ""))[1] or "").strip().lower()
+    addr = _address(str(sender or ""))
     if "@" not in addr:
         return None
     dom = addr.rpartition("@")[2].strip(".")

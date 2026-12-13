@@ -44,6 +44,7 @@ from typing import Any, Callable, Iterable, Iterator, Sequence
 
 import requests
 import yaml
+import yamlcache
 from imapclient import IMAPClient
 from imapclient.exceptions import IMAPClientAbortError, IMAPClientError, LoginError
 
@@ -66,7 +67,7 @@ if __name__ == "__main__":
 # Constants
 # ---------------------------------------------------------------------------
 
-VERSION = "2.22.1"
+VERSION = "2.22.2"
 SCORE_VERSION = 2  # A4: scores computed with the 2.0 sender context
 
 CONFIG_PATH = Path(os.environ.get("CONFIG_PATH", "/app/accounts.yml"))
@@ -671,7 +672,7 @@ def _load_raw_config(path: Path) -> dict[str, Any]:
     except OSError as ex:
         raise ConfigError(f"cannot read config file ({type(ex).__name__})") from None
     try:
-        raw = yaml.safe_load(text)
+        raw = yamlcache.safe_load(text)
     except yaml.YAMLError as ex:
         mark = getattr(ex, "problem_mark", None)
         where = f" at line {mark.line + 1}" if mark is not None else ""
@@ -1439,6 +1440,8 @@ SCHEMA += BAYES_REBUILD_SCHEMA
 # Indexes that reference columns added by _migrate() must be created after it.
 SCHEMA_INDEXES = """
 CREATE INDEX IF NOT EXISTS idx_events_msg ON events(account, message_id);
+-- 2.22.2: the WebUI filters events by type and time across all mailboxes.
+CREATE INDEX IF NOT EXISTS idx_events_event_ts ON events(event, ts);
 CREATE INDEX IF NOT EXISTS idx_messages_last_seen ON messages(account, last_seen);
 CREATE INDEX IF NOT EXISTS idx_messages_action ON messages(account, our_action);
 CREATE INDEX IF NOT EXISTS idx_messages_folder ON messages(account, current_folder);
