@@ -2846,3 +2846,13 @@ html:not(.js) .js-only { display: none !important; }
 .trial-recent a { color: var(--text); }
 
 @media (prefers-reduced-motion: reduce) { .sheet { animation: none; } .tab-ic { transition: none; } }
+
+/* 2.22.2: page change feedback (app.js initNavProgress) */
+.nav-progress { position: fixed; z-index: 1001; top: env(safe-area-inset-top, 0px); left: 0; right: 0; height: 3px; pointer-events: none;
+  background: var(--grad); transform-origin: 0 50%; transform: scaleX(0); opacity: 0; }
+.nav-progress.is-on { opacity: 1; transform: scaleX(.72); transition: transform 1.6s cubic-bezier(.1, .7, .2, 1), opacity .15s; }
+.nav-progress.is-slow { transform: scaleX(.92); transition: transform 8s ease-out; }
+.nav-link.is-pending, .menu-item.is-pending { background: var(--primary-light); }
+.nav-link.is-pending .icon, .menu-item.is-pending .icon { color: var(--primary); }
+html.is-navigating, html.is-navigating a { cursor: progress; }
+@media (prefers-reduced-motion: reduce) { .nav-progress.is-on, .nav-progress.is-slow { transition: opacity .15s; transform: scaleX(1); } }

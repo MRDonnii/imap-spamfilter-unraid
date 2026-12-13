@@ -1537,6 +1537,66 @@
     });
   }
 
+  // 2.22.2: a tap on a link to another page answers at once - a thin bar
+  // runs along the top and the tapped menu item looks pressed - while the
+  // next page is fetched. Pages are whole documents, so before this nothing
+  // moved until the new page arrived and a slow phone looked frozen.
+  function initNavProgress() {
+    var bar = null, pending = null, timer = 0, was = [];
+    function stop() {
+      // The bottom menu shows the tapped tab as chosen at once (undone here).
+      $$(".tabbar-item.is-pending-on").forEach(function (n) { n.classList.remove("is-active", "is-pending-on"); });
+      was.forEach(function (n) { n.classList.add("is-active"); });
+      was = [];
+      window.clearTimeout(timer);
+      root.classList.remove("is-navigating");
+      if (bar) bar.classList.remove("is-on", "is-slow");
+      if (pending) { pending.classList.remove("is-pending"); pending.removeAttribute("aria-busy"); pending = null; }
+    }
+    function start(link) {
+      if (!bar) {
+        bar = document.createElement("div");
+        bar.className = "nav-progress";
+        bar.setAttribute("aria-hidden", "true");
+        document.body.appendChild(bar);
+      }
+      stop();
+      root.classList.add("is-navigating");
+      void bar.offsetWidth;  // restart the transition from zero
+      bar.classList.add("is-on");
+      var item = link.closest(".nav-link, .tabbar-item, .menu-item") || link;
+      item.classList.add("is-pending");
+      item.setAttribute("aria-busy", "true");
+      if (item.classList.contains("tabbar-item") && !item.classList.contains("is-active")) {
+        was = $$(".tabbar-item.is-active");
+        was.forEach(function (n) { n.classList.remove("is-active"); });
+        item.classList.add("is-active", "is-pending-on");
+      }
+      pending = item;
+      // A link that turns out to be a download never leaves the page.
+      timer = window.setTimeout(function () {
+        if (bar) bar.classList.add("is-slow");
+        timer = window.setTimeout(stop, 12000);
+      }, 2500);
+    }
+    document.addEventListener("click", function (e) {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      var a = e.target && e.target.closest ? e.target.closest("a[href]") : null;
+      if (!a || a.hasAttribute("download") || a.hasAttribute("data-no-progress")) return;
+      var t = a.getAttribute("target");
+      if (t && t !== "_self") return;
+      var url;
+      try { url = new URL(a.href, location.href); } catch (err) { return; }
+      if (url.origin !== location.origin || !/^https?:$/.test(url.protocol)) return;
+      if (url.pathname.indexOf("/static/") === 0 || /\.(pdf|csv|json|zip|txt)$/i.test(url.pathname)) return;
+      if (url.pathname === location.pathname && url.search === location.search) return;  // same page / #anchor
+      start(a);
+      // A handler that runs after this one may still cancel the navigation.
+      window.setTimeout(function () { if (e.defaultPrevented) stop(); }, 0);
+    });
+    window.addEventListener("pageshow", stop);  // back/forward from the page cache
+  }
+
   function initPwa() {
     // Service workers need a secure context (https, or localhost); on the
     // plain-http LAN address this simply does nothing.
@@ -1574,5 +1634,6 @@
     initChartTips();
     initRulePreview();
     enhance(document);
+    initNavProgress();  // last: sees every other click handler's preventDefault()
   });
 })();

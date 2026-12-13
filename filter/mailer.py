@@ -474,9 +474,9 @@ def clear_password() -> bool:
 
 def _config_accounts() -> list[dict]:
     try:
-        import yaml  # the container ships PyYAML (the dashboard needs it)
+        import yamlcache  # the container ships PyYAML (the dashboard needs it)
 
-        raw = yaml.safe_load(CONFIG_PATH.read_text(encoding="utf-8")) or {}
+        raw = yamlcache.safe_load(CONFIG_PATH.read_text(encoding="utf-8")) or {}
     except Exception:  # noqa: BLE001 - missing/broken config = no accounts
         return []
     accs = raw.get("accounts") if isinstance(raw, dict) else None

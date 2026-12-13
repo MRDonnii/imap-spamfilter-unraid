@@ -103,6 +103,7 @@ from typing import Any, Callable, Iterable
 from urllib.parse import quote, urlsplit
 
 import yaml
+import yamlcache
 from datetime import datetime, timedelta, timezone
 from flask import Flask, Response, abort, g, has_request_context, jsonify, redirect, request, send_file, session
 from flask.sessions import SecureCookieSessionInterface
@@ -128,7 +129,7 @@ RELOAD_FILE = STATE_DIR / "reload_requested"
 STATIC_DIR = Path(__file__).with_name("static")
 FAVICON_PATH = Path(__file__).with_name("favicon.png")
 
-FALLBACK_VERSION = "2.22.1"
+FALLBACK_VERSION = "2.22.2"
 DASHBOARD_PORT = 8080
 PBKDF2_ITERATIONS = 600_000
 SESSION_LIFETIME = 12 * 3600      # absolute
@@ -2379,7 +2380,7 @@ _CONFIG_LOCK = threading.RLock()
 def load_raw_config() -> dict:
     if not CONFIG_PATH.exists():
         return {"defaults": {}, "accounts": []}
-    raw = yaml.safe_load(CONFIG_PATH.read_text()) or {}
+    raw = yamlcache.safe_load(CONFIG_PATH.read_text()) or {}
     if not isinstance(raw, dict):
         raise ValueError("accounts.yml is not a mapping")
     raw.setdefault("accounts", [])
@@ -4921,7 +4922,7 @@ def start() -> None:
 
 def _known_accounts() -> set[str] | None:
     try:
-        raw = yaml.safe_load(CONFIG_PATH.read_text()) or {}
+        raw = yamlcache.safe_load(CONFIG_PATH.read_text()) or {}
         names = {str(a["name"]).strip() for a in (raw.get("accounts") or [])
                  if isinstance(a, dict) and a.get("name")}
         return names or None

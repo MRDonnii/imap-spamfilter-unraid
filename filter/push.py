@@ -339,9 +339,9 @@ def _config_info() -> tuple[dict[str, str], list[str]]:
     names: dict[str, str] = {}
     addrs: list[str] = []
     try:
-        import yaml  # noqa: PLC0415
+        import yamlcache  # noqa: PLC0415
 
-        raw = yaml.safe_load(CONFIG_PATH.read_text(encoding="utf-8")) or {}
+        raw = yamlcache.safe_load(CONFIG_PATH.read_text(encoding="utf-8")) or {}
         for entry in raw.get("accounts") or []:
             if not isinstance(entry, dict) or not entry.get("name"):
                 continue
