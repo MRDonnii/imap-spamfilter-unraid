@@ -68,7 +68,7 @@ if __name__ == "__main__":
 # Constants
 # ---------------------------------------------------------------------------
 
-VERSION = "2.23.1"
+VERSION = "2.24.0"
 SCORE_VERSION = 2  # A4: scores computed with the 2.0 sender context
 
 CONFIG_PATH = Path(os.environ.get("CONFIG_PATH", "/app/accounts.yml"))
@@ -5555,7 +5555,7 @@ def _score_message(db: Db, acc: Account, raw: bytes, *, msgid: str, prior: sqlit
         final = round(final + ENCRYPTED_ARCHIVE_SCORE, 3)
         names = names | {"TH_ENCRYPTED_ARCHIVE"}
     # 2.23.0 (remembered.py): a sender a person called spam in this mailbox.
-    rem = remembered_symbol(db, acc, sender or envelope_from, final, thr, names, threat)
+    rem = remembered_symbol(db, acc, sender or envelope_from, final, thr, names, threat, subject)
     if rem is not None:
         bonus.append(rem)
         final = round(final + rem["s"], 3)
@@ -5574,7 +5574,7 @@ def _score_message(db: Db, acc: Account, raw: bytes, *, msgid: str, prior: sqlit
 
 
 def remembered_symbol(db: Db, acc: Account, sender: str | None, final: float, thr: float,
-                      names: frozenset, threat: str | None) -> dict | None:
+                      names: frozenset, threat: str | None, subject: str | None = None) -> dict | None:
     """2.23.0: TH_USER_JUDGED(_LOW) per remembered.symbol(); in Prøv only
     TH_USER_JUDGED_TRIAL (0 points), Fra = nothing. Never raises."""
     if not sender:
@@ -5586,7 +5586,7 @@ def remembered_symbol(db: Db, acc: Account, sender: str | None, final: float, th
         if mode == "off":
             return None
         sym = remembered.symbol(remembered.cached(db.conn, str(DB_PATH), acc.name), sender, final, thr,
-                                names, threat)
+                                names, threat, subject)
     except Exception as ex:  # noqa: BLE001 - an optional signal never breaks a scan
         logging.getLogger(acc.name).warning("remembered senders unavailable: %s", type(ex).__name__)
         return None

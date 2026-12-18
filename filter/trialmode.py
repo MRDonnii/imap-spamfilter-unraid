@@ -34,7 +34,8 @@ FEATURES: dict[str, dict[str, str]] = {
     # 2.23.0 (remembered.py): default Til.
     "remember": {"title": "Husk afsendere, der er kaldt spam",
                  "text": "Ny mail fra en afsender, nogen har kaldt spam i samme postkasse, bliver fanget, når den "
-                         "ligger tæt på grænsen. Ligner den almindelig post, kommer den i Tjek disse i stedet."},
+                         "ligger tæt på grænsen, når det er reklame og afsenderen er kaldt spam mindst 3 gange, "
+                         "eller når den lokale AI er enig. Ellers kommer den ind som normalt."},
 }
 DEFAULTS = {"mixscript": "on", "domainage": "on", "payphish": "on", "remember": "on"}
 MODE_TEXT = {"off": "Fra", "shadow": "Prøv", "on": "Til"}

@@ -133,6 +133,13 @@ PROTECTED_SYMBOL = "TH_PROTECTED_RCPT"
 # freemail sender, Google's Gmail relay, a first contact, a QR / Sanesecurity
 # trial hit. Known contacts and the protected recipients (TH_PROTECTED_RCPT)
 # are still never shown (their mail could never get AI points anyway).
+# 2.24: mail that looks ordinary from a sender a person called spam at least
+# JUDGED_LOW_MIN times in this mailbox (remembered.py). The AI sees it at any
+# score; when it is sure too, person and AI agree and the points reach the
+# threshold. One press is not enough: the model calls most mass mail spam,
+# also wanted notifications (measured on live mail).
+JUDGED_LOW_SYMBOL = "TH_USER_JUDGED_LOW"
+JUDGED_LOW_MIN = 2
 SUSPECT_SYMBOLS = frozenset({"TH_LURE_SUBJECT", "TH_LURE_SUBJECT_STRONG", "FREEMAIL_FROM", "TH_GOOGLE_RELAY_ENV",
                              "TH_FREEMAIL_VIA_GOOGLE", "TH_FIRST_CONTACT", "TH_SUBJECT_BRAND", "TH_QR_TRIAL",
                              "TH_QR_SUSPICIOUS", "TH_CLAM_3P_TRIAL", "FREEMAIL_REPLYTO_NEQ_FROM",
@@ -881,7 +888,7 @@ def skip_reason(acc: Any, sc: Any, *, our_action: str | None, flags: Iterable[st
     if "\\Flagged" in fl or "\\Seen" in fl or "\\Deleted" in fl:
         return "flags"
     low, high = band(settings, sc.thr)
-    if not (low <= float(sc.final) < high) and not suspect:
+    if not (low <= float(sc.final) < high) and not suspect and not _judged_low(sc):
         return "band"
     return None
 
@@ -901,7 +908,9 @@ def suspect_hit(settings: dict[str, Any], sc: Any) -> bool:
 # (applied='review'): never points, never a move or a release. A sure spam
 # or phishing verdict leaves it out of 'Tjek disse' (judged.ai_sure_spam),
 # a sure 'ham' gives it the reason "AI'en mener, den er ægte".
-REVIEW_MARGIN = 3.0
+# 2.24: up to 10 over the line, and also mail to a protected address (the
+# verdict never moves anything here, so the protection is untouched).
+REVIEW_MARGIN = 10.0
 REVIEW_ACTIONS = ("pending_move", "flagged", "moved_to_junk")
 REVIEW_QUEUE_MAX = 2
 
@@ -919,13 +928,25 @@ def review_candidate(sc: Any, *, our_action: str | None, flags: Iterable[str], p
                               in ("manual_release", "user_rescued")):
         return False
     names = frozenset(sc.names or ())
-    if names & (NAMESPOOF_SYMBOLS | CONTACT_SYMBOLS) or PROTECTED_SYMBOL in names:
+    if names & (NAMESPOOF_SYMBOLS | CONTACT_SYMBOLS):
         return False
     try:
         final, thr = float(sc.final), float(sc.thr)
     except (TypeError, ValueError):
         return False
     return thr <= final < thr + REVIEW_MARGIN
+
+
+def _judged_low(sc: Any) -> bool:
+    import judged  # noqa: PLC0415
+
+    if judged.transactional(getattr(sc, "subject", None), sc.names):
+        return False
+    for s in getattr(sc, "symbols", None) or ():
+        if s.get("n") == JUDGED_LOW_SYMBOL:
+            opts = [str(o) for o in s.get("o") or ()]
+            return len(opts) > 1 and opts[1] == "lav" and opts[0].isdigit() and int(opts[0]) >= JUDGED_LOW_MIN
+    return False
 
 
 @dataclass
@@ -942,6 +963,7 @@ class Job:
     messages: list = field(default_factory=list, repr=False)   # the prompt (memory only)
     prompt_meta: dict = field(default_factory=dict, repr=False)
     review: bool = False    # 2.20: caught mail just over the line - verdict only sorts 'Tjek disse'
+    judged_low: bool = False   # 2.24: a person called the sender spam, the mail looks ordinary
 
 
 _QUEUE: "queue.Queue[Job]" = queue.Queue(maxsize=QUEUE_MAX)
@@ -989,7 +1011,7 @@ def maybe_queue(eng: Any, db: Any, acc: Any, sc: Any, *, msgid: str, uv: int, ui
     job = Job(account=db.account, message_id=msgid, uidvalidity=int(uv), uid=int(uid), folder=folder,
               score_before=float(sc.final), threshold=float(sc.thr), queued_at=int(now),
               deadline=int(now) + max(0, grace), messages=messages, prompt_meta=prompt_identity(messages),
-              review=review)
+              review=review, judged_low=not review and _judged_low(sc))
     try:
         _QUEUE.put_nowait(job)
     except queue.Full:
@@ -1062,6 +1084,8 @@ def process(conn: sqlite3.Connection, job: Job, *, now_fn: Any = time.time, wake
         verdict, conf, reason = None, None, ""
     note_result(conn, status == "ok", done, error)
     pts = points_for(verdict or "", conf or 0.0) if status == "ok" else 0.0
+    if job.judged_low and pts >= SCORE_STRONG:
+        pts = max(pts, round(job.threshold - job.score_before + 0.01, 3))   # 2.24: person and AI agree
     late = 1 if done > job.deadline else 0
     if job.review:
         applied = "review"          # 2.20: only sorts 'Tjek disse'

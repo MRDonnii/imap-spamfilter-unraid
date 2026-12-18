@@ -60,8 +60,8 @@ def test_review_hides_judged_senders_and_offers_show_all(tmp_path, monkeypatch):
     review = _review(c.get("/spam").get_data(as_text=True))
     assert "Glem toilettet" not in review                       # zoo-friends: already called spam
     assert "Andet emne" in review                               # new sender: still offered
-    assert "Beskyttet" in review                                # protected address: always offered
-    assert "3 mails vises ikke" in review and "tjek=alle" in review
+    assert "Beskyttet" not in review                            # 2.24: called spam, also when sent to info@
+    assert "4 mails vises ikke" in review and "tjek=alle" in review
     review = _review(c.get("/spam?tjek=alle").get_data(as_text=True))
     assert "Glem toilettet 0" in review and "Skjul dem igen" in review
 

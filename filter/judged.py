@@ -19,9 +19,10 @@ here; hidden mail stays in the Spamfilter folder and in the spam list.
 from __future__ import annotations
 
 import functools
+import re
 import sqlite3
 from email.utils import parseaddr
-from typing import Any, Iterable
+from typing import Any, Iterable, Mapping
 
 JUDGED_DAYS = 180
 HAM_ACTIONS = ("manual_release", "user_rescued")
@@ -197,3 +198,105 @@ def protected_hidden(names: Iterable[str], score: Any, threshold: float) -> bool
         return "TH_PROTECTED_RCPT" in set(names or ()) and float(score) >= float(threshold) + PROTECTED_HIDE_MARGIN
     except (TypeError, ValueError):
         return False
+
+
+# ---------------------------------------------------------------------------
+# 2.24.0: one answer to "is this caught mail already decided?" for Tjek disse
+# and its phone notification. Before, every reason but the score kept a mail
+# on the list, so senders called spam 40 times, blocked senders and mail the
+# AI was sure about were asked again and again ("you got 57 normal mails from
+# this sender" counted the spam that had slipped through). A settled mail
+# stays in the Spamfilter folder and the spam list; nothing moves or learns.
+
+CAMPAIGN_DAYS = 30
+CAMPAIGN_MAILBOXES = 2
+CAMPAIGN_PROTECTED = 3      # mail to a shared info@ address reaches two mailboxes by itself
+BULK_NAMES = frozenset({"TH_NEWSLETTER", "HAS_LIST_UNSUB", "PRECEDENCE_BULK"})
+STRONG_SIGNS = frozenset({
+    "TH_BRAND_SPOOF", "URIBL_BLACK", "DBL_SPAM", "DBL_PHISH", "DBL_ABUSE_PHISH", "DBL_ABUSE_MALWARE",
+    "PH_SURBL_MULTI", "CRACKED_SURBL"})
+PERSONAL_NAMES = frozenset({"TH_KNOWN_CONTACT", "TH_REPLY", "TH_REPLY_THREAD", "TH_FORCE_UNVERIFIED"})
+PROVIDER_JUNK = "provider_junk"
+_LURE_NAMES = frozenset({"TH_LURE_SUBJECT", "TH_LURE_SUBJECT_STRONG", "TH_LURE_COMBO", "TH_PAY_PHISH",
+                         "TH_SUBJECT_BRAND", "TH_FROM_NAME_HOMOGLYPH", "TH_NEW_DOMAIN"})
+# A sign-in code, an order, a receipt: the mail people miss most when it is
+# caught by mistake, so the AI or a campaign alone never settles it.
+_TRANSACTIONAL_RE = re.compile(
+    r"(?i)(\b(?:login|engangs|bekræftelses|sikkerheds|aktiverings)-?koden?\b|\b(?:adgangskode|password|passcode|"
+    r"verification|verify|bekræft din|security code|one-time|sign-?in)\b|\bordre(?:bekræftelse|nummer|nr)?\b|"
+    r"\border (?:confirmation|number|no|#)|\b(?:kvittering|receipt|faktura|invoice|booking|reservation|licens|license|"
+    r"forsendelse|sendt din|afsendt|shipped|delivery|leveret|levering af)\b)")
+
+
+def transactional(subject: Any, names: Iterable[str]) -> bool:
+    """A code, order or receipt with a DMARC pass and no phishing sign."""
+    names = set(names or ())
+    return bool(names & DMARC_PASS and not names & (STRONG_SIGNS | _LURE_NAMES)
+                and _TRANSACTIONAL_RE.search(str(subject or "")))
+
+
+def own_domain(sender: Any, user: Any) -> bool:
+    own = str(user or "").rpartition("@")[2].strip().lower()
+    dom = _address(str(sender or "")).rpartition("@")[2]
+    return bool(own and dom and (dom == own or dom.endswith("." + own)))
+
+
+def campaign_senders(conn: sqlite3.Connection, now: int, *, days: int = CAMPAIGN_DAYS) -> dict[str, int]:
+    """{sender key: number of mailboxes} for senders caught in at least
+    CAMPAIGN_MAILBOXES mailboxes in the last `days` that no mailbox ever kept
+    a mail from and nobody released. Repeats in ONE mailbox do not count: that
+    may be a real sender caught by mistake again and again. Never raises."""
+    boxes: dict[str, set[str]] = {}
+    good: set[str] = set()
+    try:
+        for account, sender, action, verdict, ts in conn.execute(
+                "SELECT account, sender, our_action, user_verdict, "
+                "COALESCE(scanned_at, received_at, first_seen) FROM messages"):
+            key = sender_key(sender)
+            if key is None or action == PROVIDER_JUNK:
+                continue
+            if verdict == "ham" or action in HAM_ACTIONS:
+                good.add(key)
+            elif verdict == "spam" or action in CAUGHT_ACTIONS:
+                if ts is not None and int(ts) >= now - days * 86400:
+                    boxes.setdefault(key, set()).add(str(account))
+            else:
+                good.add(key)
+    except (sqlite3.Error, TypeError, ValueError):
+        return {}
+    return {k: len(v) for k, v in boxes.items() if k not in good and len(v) >= CAMPAIGN_MAILBOXES}
+
+
+def settled(*, sender: Any, subject: Any, action: Any, rule_hit: Any, names: Iterable[str], user: Any,
+            judged: Iterable[str], campaigns: Mapping[str, int], ai_spam: bool, ai_ham: bool) -> str:
+    """Why nobody needs to look at a caught mail ('' = offer it). Pure.
+
+    'rule'      a block rule caught it (a person already decided)
+    'ad'        an advertisement in the provider's own spam folder
+    'judged'    a person called the sender spam and nobody released it
+    'sign'      brand spoofing or a link on a strong blocklist
+    'ai'        the local AI is sure it is spam or phishing
+    'campaign'  the same unknown sender is caught in several mailboxes
+    Mail from a contact, a reply, the own domain or an unverified 'Altid
+    igennem' sender is always offered; so are codes, orders and receipts
+    unless a person or a strong sign decided."""
+    names = set(names or ())
+    if str(rule_hit or "").startswith("block:"):
+        return "rule"
+    important = transactional(subject, names)
+    if str(action or "") == PROVIDER_JUNK and names & BULK_NAMES and not important:
+        return "ad"
+    if names & PERSONAL_NAMES or own_domain(sender, user):
+        return ""
+    if already_judged(sender, judged):
+        return "judged"
+    if names & STRONG_SIGNS:
+        return "sign"
+    if important or ai_ham:
+        return ""
+    if ai_spam:
+        return "ai"
+    need = CAMPAIGN_PROTECTED if "TH_PROTECTED_RCPT" in names else CAMPAIGN_MAILBOXES
+    if campaigns.get(sender_key(sender) or "", 0) >= need:
+        return "campaign"
+    return ""

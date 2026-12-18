@@ -1,12 +1,12 @@
 """2.23.0: the filter remembers senders a person called spam (remembered.py),
 caught mail it is sure about needs nothing (ui_mail.decided_spam), and the
-rest is asked once per sender in Tjek disse (ui_remembered)."""
+and nobody is asked about the rest (2.24)."""
 
 from __future__ import annotations
 
 import time
 
-from fakes_ui import csrf_of, insert_message, login, post
+from fakes_ui import insert_message, login
 from fakes_ui_admin import make_admin_env
 
 import remembered
@@ -58,12 +58,25 @@ def _sym(final, names=(), threat=None, thr=7.0):
 
 def test_bands_over_edge_low_and_contact():
     assert _sym(8.0) == {"n": "TH_USER_JUDGED", "s": 0.0, "o": ["2", "fanget"]}
-    assert _sym(5.5) == {"n": "TH_USER_JUDGED", "s": 4.0, "o": ["2", "auto"]}       # 1.5 under: caught
-    assert _sym(5.0)["o"][1] == "auto"                                                  # exactly 2.0 under
-    assert _sym(3.5) == {"n": "TH_USER_JUDGED", "s": 4.0, "o": ["2", "kant"]}       # caught + one look
-    assert _sym(3.0)["o"][1] == "kant" and 3.0 + _sym(3.0)["s"] >= 7.0              # still over the line
+    assert _sym(5.5) == {"n": "TH_USER_JUDGED", "s": 4.0, "o": ["2", "auto"]}
+    assert _sym(3.0)["o"][1] == "auto" and 3.0 + _sym(3.0)["s"] >= 7.0              # exactly BOOST under
     assert _sym(2.9) == {"n": "TH_USER_JUDGED_LOW", "s": 0.0, "o": ["2", "lav"]}    # looks normal: delivered
     assert _sym(6.0, names={"TH_KNOWN_CONTACT"}) == {"n": "TH_USER_JUDGED_LOW", "s": 0.0, "o": ["2", "kontakt"]}
+
+
+def test_three_verdicts_catch_mass_mail_at_any_score():
+    known = {"dom:zoo.example": 3}
+
+    def sym(final, names, subject="Ugens tilbud", n=3):
+        return remembered.symbol({**known, "dom:zoo.example": n}, "x@zoo.example", final, 7.0, frozenset(names), None,
+                                 subject)
+
+    hit = sym(-2.5, {"HAS_LIST_UNSUB"})
+    assert hit["n"] == "TH_USER_JUDGED" and hit["o"] == ["3", "fast"] and -2.5 + hit["s"] >= 7.0
+    assert sym(-2.5, {"HAS_LIST_UNSUB"}, n=2)["o"][1] == "lav"             # two presses: not yet
+    assert sym(-2.5, set())["o"][1] == "lav"                                # not mass mail
+    assert sym(-2.5, {"HAS_LIST_UNSUB", "TH_REPLY"})["o"][1] == "kontakt"
+    assert sym(-2.5, {"HAS_LIST_UNSUB", "DMARC_POLICY_ALLOW"}, "Ordrebekræftelse 1234")["o"][1] == "lav"
 
 
 def test_no_symbol_for_threats_or_unknown_senders():
@@ -72,13 +85,11 @@ def test_no_symbol_for_threats_or_unknown_senders():
     assert remembered.symbol(KNOWN, None, 6.0, 7.0, frozenset(), None) is None
 
 
-def test_needs_look_and_decided_read_the_stored_symbols():
-    look = lambda why: [{"n": "X", "s": 1.0}, {"n": "TH_USER_JUDGED", "s": 4.0, "o": ["1", why]}]  # noqa: E731
-    assert remembered.needs_look(look("kant")) == "kant" and not remembered.decided(look("kant"))
-    assert remembered.needs_look(look("auto")) == "" and remembered.decided(look("auto"))
-    assert remembered.needs_look([{"n": "TH_USER_JUDGED_LOW", "s": 0, "o": ["1", "lav"]}]) == "lav"
-    assert remembered.needs_look([{"n": "TH_USER_JUDGED_TRIAL", "s": 0, "o": ["1", "lav"]}]) == ""
-    assert not remembered.decided([]) and remembered.needs_look(None) == ""
+def test_decided_reads_the_stored_symbols():
+    for why in ("fanget", "auto", "fast", "kant"):      # 'kant': stored by 2.23
+        assert remembered.decided([{"n": "X", "s": 1.0}, {"n": "TH_USER_JUDGED", "s": 4.0, "o": ["1", why]}])
+    assert not remembered.decided([{"n": "TH_USER_JUDGED_LOW", "s": 0, "o": ["1", "lav"]}])
+    assert not remembered.decided([]) and not remembered.decided(None)
 
 
 def test_the_engine_hook_follows_fra_prov_til(monkeypatch):
@@ -108,7 +119,6 @@ def test_decided_spam_rows():
     assert ui_mail.decided_spam(row(rule_hit="block:12"), 8.0)
     assert ui_mail.decided_spam(row(user_verdict="spam"), 8.0)
     assert ui_mail.decided_spam(row(symbols='[{"n":"TH_USER_JUDGED","s":4,"o":["2","auto"]}]'), 8.0)
-    assert not ui_mail.decided_spam(row(symbols='[{"n":"TH_USER_JUDGED","s":4,"o":["2","kant"]}]'), 8.0)
     assert not ui_mail.decided_spam(row(our_action="none", our_score=20.0), 8.0)
     assert not ui_mail.decided_spam(row(user_verdict="ham", rule_hit="block:1"), 8.0)
 
@@ -136,7 +146,7 @@ def _row_of(html: str, mid: str) -> str:
     return part[:part.index("</li>")]
 
 
-def test_spam_page_shows_decided_rows_without_buttons_and_one_group_per_sender(tmp_path, monkeypatch):
+def test_spam_page_decides_remembered_mail_and_asks_nothing(tmp_path, monkeypatch):
     e, c = _env(tmp_path, monkeypatch)
     html = c.get("/spam").get_data(as_text=True)
     auto = _row_of(html, "<auto@x>")
@@ -144,46 +154,7 @@ def test_spam_page_shows_decided_rows_without_buttons_and_one_group_per_sender(t
     assert 'data-swipe-left' not in auto and "data-swipe-right" in auto
     plain = _row_of(html, "<plain@x>")
     assert "Afgjort" not in plain and 'value="learn_spam"' in plain
-    card = html[html.index('id="kaldt-spam"'):]
-    card = card[:card.index("</section>")]
-    assert card.count('class="review-row"') == 1                       # zoo.example once, low + edge together
-    assert "2 nye mails" in card and "@zoo.example" in card and "almindelig post" in card
+    assert 'id="kaldt-spam"' not in html                                 # 2.24: the second list is gone
     review = html[html.index('id="tjek"'):]
     review = review[:review.index("</section>")]
-    assert "Paa kanten" not in review                                    # not twice
-
-
-def test_spam_decision_moves_confirms_and_blocks(tmp_path, monkeypatch):
-    e, c = _env(tmp_path, monkeypatch)
-    c.get("/spam")
-    r = post(c, "/spam/remembered", {"account": "bynet", "key": "dom:zoo.example", "decision": "spam",
-                                     "next": "/spam", "csrf": csrf_of(c)}).get_json()
-    assert r["ok"], r
-    by_action = {(a, tuple(ids)) for _acc, ids, a, _who in e.services.calls}
-    assert ("mark_spam", ("<low1@x>",)) in by_action and ("learn_spam", ("<edge@x>",)) in by_action
-    rules = e.conn.execute("SELECT kind, pattern FROM sender_rules WHERE account='bynet'").fetchall()
-    assert ("block", "@zoo.example") in [tuple(x) for x in rules]
-    assert 'id="kaldt-spam"' not in c.get("/spam").get_data(as_text=True)
-
-
-def test_ham_decision_releases_and_forgets(tmp_path, monkeypatch):
-    e, c = _env(tmp_path, monkeypatch)
-    c.get("/spam")
-    r = post(c, "/spam/remembered", {"account": "bynet", "key": "dom:zoo.example", "decision": "ham",
-                                     "next": "/spam", "csrf": csrf_of(c)}).get_json()
-    assert r["ok"], r
-    by_action = {(a, tuple(ids)) for _acc, ids, a, _who in e.services.calls}
-    assert ("learn_ham", ("<low1@x>",)) in by_action and ("release", ("<edge@x>",)) in by_action
-    assert remembered.remembered(e.conn, "bynet", NOW) == {}
-    assert not e.conn.execute("SELECT 1 FROM sender_rules WHERE account='bynet' AND kind='block'").fetchall()
-
-
-def test_decision_refuses_unknown_input(tmp_path, monkeypatch):
-    e, c = _env(tmp_path, monkeypatch)
-    c.get("/spam")
-    for form in ({"account": "bynet", "key": "dom:zoo.example", "decision": "delete"},
-                 {"account": "bynet", "key": "zoo.example", "decision": "spam"},
-                 {"account": "bynet", "key": "dom:nothing.example", "decision": "spam"}):
-        r = post(c, "/spam/remembered", {**form, "next": "/spam", "csrf": csrf_of(c)}).get_json()
-        assert not r["ok"], form
-    assert not e.services.calls
+    assert "Paa kanten" not in review and "Fanget af sig selv" not in review

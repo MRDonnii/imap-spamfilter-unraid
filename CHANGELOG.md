@@ -1,5 +1,21 @@
 # Ændringslog
 
+## 2.24.0 — 2026-12-18 (beta)
+
+- **Filteret sorterer selv:** "Tjek disse" spørger ikke længere om mails, der allerede er afgjort: afsenderen er
+  blokeret eller kaldt spam før, den lokale AI er sikker, mailen efterligner et kendt mærke eller har et blokeret
+  link, samme ukendte afsender er fanget i flere postkasser, eller det er reklame i udbyderens egen spam-mappe. Før
+  blev mails stående, fordi filteret talte tidligere spam, der var sluppet igennem, som "normale mails". Mailene
+  ligger stadig i Spamfilter-mappen og kan ses med "Vis dem alligevel".
+- **Det vigtige spørges der stadig om:** kendte kontakter, svar, kolleger på eget domæne, login-koder, ordrer og
+  kvitteringer, og nye afsendere, der skriver til en beskyttet adresse.
+- **Den lokale AI ser flere mails:** også mail til beskyttede adresser og mail op til 10 point over grænsen. Den
+  flytter eller frigiver intet her; svaret bruges kun til sorteringen.
+- **Afsendere, der er kaldt spam:** Er en afsender kaldt spam mindst 3 gange i en postkasse, bliver dens reklamer
+  fanget uanset score. Er den kaldt spam 2 gange, og er den lokale AI også sikker, bliver mailen fanget. Ellers
+  kommer den ind som normalt. Kortet "afsendere, du har kaldt spam før" er fjernet. Frigiv en mail, så glemmer
+  filteret afsenderen igen.
+
 ## 2.23.1 — 2026-12-13 (beta)
 
 - **Færre mails om farlige mails:** Mailen "farlig mail stoppet" til administratoren har fået sin egen type,
