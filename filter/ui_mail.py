@@ -872,7 +872,8 @@ def mail_row(r: Any, thresholds: dict[str, float], accounts: dict[str, Any], *,
     meta_chips.append(trust_chips(r, view))
     reasons = _reason_chips(r["symbols"], sender=_rget(r, "sender")) if action not in ("none", "allowlisted") else ""
     actions = swipe = plan_attrs = ""
-    decided = loc == "junk" and not threat and decided_spam(r, thr)
+    decided = loc == "junk" and not threat and (decided_spam(r, thr) or (
+        acc is not None and verdict != "ham" and action in DECIDED_JUNK_ACTIONS and bool(settled_why(r, acc))))
     if decided:
         meta_chips.append('<span class="chip tone-neutral chip-decided" title="Filteret er sikker. Du skal ikke '
                           'gøre noget. Åbn mailen eller swipe til højre, hvis den skal frigives.">Afgjort</span>')
@@ -1422,6 +1423,34 @@ def _ai_sure() -> set[tuple[str, str]]:
     return g._ai_sure
 
 
+def _campaigns() -> dict[str, int]:
+    """judged.campaign_senders() once per request (2.24)."""
+    if "_campaigns" not in g:
+        try:
+            with contextlib.closing(ui._connect()) as conn:
+                g._campaigns = _judged().campaign_senders(conn, int(time.time()))
+        except Exception as ex:  # noqa: BLE001
+            log.warning("campaign senders failed: %s", type(ex).__name__)
+            g._campaigns = {}
+    return g._campaigns
+
+
+def settled_why(r: Any, acc: Any) -> str:
+    """judged.settled() for a stored row ('' = a person should look)."""
+    mail = (str(r["account"]), str(r["message_id"]))
+    rule_hit = _rget(r, "rule_hit")
+    if not rule_hit:
+        if "_settled_rules" not in g:
+            g._settled_rules = RuleIndex()
+        now_rule = g._settled_rules.match(mail[0], _sender_pattern(r["sender"]))
+        if now_rule is not None and now_rule["kind"] == "block":
+            rule_hit = "block:" + str(now_rule["id"])      # blocked after this mail was caught
+    return _judged().settled(
+        sender=r["sender"], subject=r["subject"], action=r["our_action"], rule_hit=rule_hit,
+        names={s["n"] for s in kit.parse_symbols(r["symbols"])}, user=getattr(acc, "user", ""),
+        judged=_judged_spam(), campaigns=_campaigns(), ai_spam=mail in _ai_sure(), ai_ham=mail in _ai_ham())
+
+
 PROTECTED_PREFIX = "Sendt til en beskyttet adresse"
 AI_HAM_REASON = "Den lokale AI mener, at den er ægte"
 
@@ -1488,8 +1517,6 @@ def review_items(selected: str, *, limit: int | None = None) -> list[tuple[Any, 
     for r in rows:
         account = str(r["account"])
         acc = accounts.get(account)
-        if "TH_USER_JUDGED" in str(r["symbols"] or "") and _remembered().needs_look(kit.parse_symbols(r["symbols"])):
-            continue  # 2.23: shown once per sender in "afsendere, du har kaldt spam før"
         if acc is None or row_threat(r)[0] or _rget(r, "zapped_at"):
             # 2.3: a dangerous mail (B16) or a rescan catch with a new
             # blocklist hit (B19) is never offered as "maybe not spam".
@@ -1500,7 +1527,11 @@ def review_items(selected: str, *, limit: int | None = None) -> list[tuple[Any, 
         reasons = review_reasons(r, acc, thr, known_by[account])
         if str(r["our_action"]) in PROVIDER_ACTIONS:
             reasons = provider_review_reasons(r, thr, reasons)
-        borderline = bool(reasons) and all(x.startswith(BORDERLINE_PREFIXES) for x in reasons)
+        if reasons and not show_all and settled_why(r, acc):
+            hidden += 1         # 2.24: a person, a rule, the AI or the campaign already decided
+            continue
+        borderline = bool(reasons) and all(x.startswith((*BORDERLINE_PREFIXES, PROTECTED_PREFIX)) for x in reasons)
+        protected = any(x.startswith(PROTECTED_PREFIX) for x in reasons)
         ai_ham = borderline and (account, str(r["message_id"])) in _ai_ham()
         if borderline and not show_all:
             # 2.19.2: also obvious spam - the AI is sure, or a first mail
@@ -1509,6 +1540,10 @@ def review_items(selected: str, *, limit: int | None = None) -> list[tuple[Any, 
             parsed = kit.parse_symbols(r["symbols"])
             names = {s["n"] for s in parsed}
             jd = _judged()
+            if protected:
+                # 2.24: a new customer writing to info@ often has no DMARC: that
+                # alone never hides the mail, only a real spam sign does.
+                names |= jd.DMARC_PASS
             if (judged and jd.already_judged(r["sender"], judged)) or (not ai_ham and (jd.obvious_spam(
                     names, (account, str(r["message_id"])) in ai_sure, bayes=jd.bayes_of(parsed)) or (
                     jd.obvious_spam(names, False, unknown=True, bayes=jd.bayes_of(parsed))
@@ -1517,7 +1552,7 @@ def review_items(selected: str, *, limit: int | None = None) -> list[tuple[Any, 
                 continue
         if ai_ham:
             reasons = [*reasons, AI_HAM_REASON]
-        elif reasons and not show_all and all(x.startswith(PROTECTED_PREFIX) for x in reasons):
+        if not ai_ham and reasons and not show_all and all(x.startswith(PROTECTED_PREFIX) for x in reasons):
             # 2.19.3: only 'sent to a protected address', far over the line.
             if _judged().protected_hidden({s["n"] for s in kit.parse_symbols(r["symbols"])}, r["our_score"], thr):
                 hidden += 1
@@ -1598,7 +1633,7 @@ def _review_hidden_note(selected: str, here: str) -> str:
         return ""
     them = "den" if n == 1 else "dem"
     return (f'<p class="review-hidden faint small">{_n(n, "mail", "mails")} vises ikke, fordi {them} næsten sikkert er spam: '
-            'afsenderen er kaldt spam før, AI\'en er sikker, eller det er en ukendt afsender med faretegn. '
+            'afsenderen er blokeret eller kaldt spam før, AI\'en er sikker, eller den har tydelige faretegn. '
             f'{"Den" if n == 1 else "De"} ligger i Spamfilter-mappen. '
             f'<a href="{h(here + sep + "tjek=alle")}#tjek">Vis {them} alligevel</a></p>')
 
@@ -1643,9 +1678,8 @@ def _junk_notes(selected: str, here: str) -> str:
     if not ui.is_admin():
         return ""
     import ui_junkrules  # noqa: PLC0415 - registered at the end of this module
-    import ui_remembered  # noqa: PLC0415 - registered at the end of this module
 
-    return ui_remembered.section(selected, here) + ui_junkrules.section(selected, here)
+    return ui_junkrules.section(selected, here)
 
 
 WELCOME_KEY = "welcome_done:{}"
@@ -4601,7 +4635,6 @@ def api_status():
 import ui_tools  # noqa: E402,F401
 import ui_contacts  # noqa: E402,F401  (2.3: Kendte kontakter + Vedhæftninger under Regler)
 import ui_junkrules  # noqa: E402,F401  (2.12 #8/#9: Tjek disse → regler og flytninger til Junk)
-import ui_remembered  # noqa: E402,F401  (2.23: Tjek disse → afsendere, der er kaldt spam før)
 import ui_lookalike  # noqa: E402  (B22: Beskyttede domæner, Oversigt item, detail button)
 import ui_namespoof  # noqa: E402  (2.7: Beskyttede navne, Oversigt item, detail button)
 import ui_campaigns  # noqa: E402  (2.6: block suggestions + protected inbox watch on Oversigt)

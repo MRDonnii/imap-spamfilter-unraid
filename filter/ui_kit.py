@@ -315,7 +315,7 @@ SYMBOL_TEXT: dict[str, str] = {
     "TH_FIRST_CONTACT": "Første mail fra denne afsender",
     # 2.23.0 (remembered.py)
     "TH_USER_JUDGED": "Afsenderen er kaldt spam før i denne postkasse",
-    "TH_USER_JUDGED_LOW": "Afsenderen er kaldt spam før, men mailen ligner almindelig post – kig på den",
+    "TH_USER_JUDGED_LOW": "Afsenderen er kaldt spam før, men mailen ligner almindelig post, så den kom ind",
     "TH_USER_JUDGED_TRIAL": "Prøv: afsenderen er kaldt spam før i denne postkasse (giver ingen point)",
     # 2.3 (B16/B17) threats and attachments
     "TH_ATTACH_BLOCK": "Farlig vedhæftning – filtypen blokeres altid",

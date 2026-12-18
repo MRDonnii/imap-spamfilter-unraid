@@ -424,7 +424,7 @@ def test_shadow_records_only(eng, monkeypatch, ollama):
 def test_band_and_decided_mail_are_not_sent(eng, monkeypatch, ollama):
     h = harness(eng, monkeypatch, mode="shadow")
     h.deliver("low@x", score=1.0)
-    h.deliver("spam@x", score=12.0)
+    h.deliver("spam@x", score=40.0)
     h.scan()
     assert ai.queue_size() == 0 and not ollama.calls
 
@@ -878,12 +878,13 @@ def test_ai_policy_trace_replays_actual_application_without_mail_content(eng, mo
     ({"spam": True, "final": 9.0}, "pending_move", True),
     ({"spam": True, "final": 8.0}, "moved_to_junk", True),
     ({"spam": True, "final": 10.99}, "flagged", True),
-    ({"spam": True, "final": 11.0}, "pending_move", False),          # far over: obvious
+    ({"spam": True, "final": 17.9}, "pending_move", True),           # 2.24: up to 10 over
+    ({"spam": True, "final": 18.0}, "pending_move", False),          # far over: obvious
     ({"spam": True, "final": 9.0}, "none", False),
     ({"spam": True, "final": 9.0, "rule_hit": "block:2"}, "pending_move", False),
     ({"spam": True, "final": 9.0, "threat": "phish"}, "pending_move", False),
     ({"spam": True, "final": 9.0, "names": {"TH_KNOWN_CONTACT"}}, "pending_move", False),
-    ({"spam": True, "final": 9.0, "names": {"TH_PROTECTED_RCPT"}}, "pending_move", False),
+    ({"spam": True, "final": 9.0, "names": {"TH_PROTECTED_RCPT"}}, "pending_move", True),
     ({"spam": True, "final": 9.0, "aged": True}, "pending_move", False),
 ])
 def test_review_candidates(kw, action, ok):
@@ -916,3 +917,28 @@ def test_review_jobs_wait_for_inbox_mail(eng, monkeypatch, ollama):
         h.deliver(f"near{i}@x", score=9.0)
     h.scan()
     assert ai.queue_size() == ai.REVIEW_QUEUE_MAX + 1
+
+
+# ----- 2.24: ordinary-looking mail from a sender a person called spam ---------
+
+
+def test_mail_from_a_sender_called_spam_is_judged_at_any_score():
+    s = ai.normalize_settings({"mode": "on", "url": URL})
+    low = {"spam": False, "final": -2.0}
+    assert ai.skip_reason(None, _sc(**low), our_action="none", flags=(), prior=None, settings=s) == "band"
+    assert ai.skip_reason(None, _sc(**low, names={"TH_USER_JUDGED_LOW"}), our_action="none", flags=(), prior=None,
+                          settings=s) is None
+    assert ai.skip_reason(None, _sc(**low, names={"TH_USER_JUDGED_LOW", "TH_KNOWN_CONTACT"}), our_action="none", flags=(),
+                          prior=None, settings=s) == "contact"
+
+
+@pytest.mark.parametrize("judged_low,verdict,conf,want", [
+    (True, "spam", 0.9, 9.01), (True, "spam", 0.7, 1.5), (True, "ham", 0.95, 0.0), (False, "spam", 0.9, 3.0)])
+def test_person_and_sure_ai_together_reach_the_threshold(eng, monkeypatch, ollama, judged_low, verdict, conf, want):
+    h = harness(eng, monkeypatch, mode="on")
+    now = int(eng._now())
+    monkeypatch.setattr(ai.TRANSPORT, "post_json", lambda *a, **k: {"message": {"content": json.dumps(
+        {"verdict": verdict, "confidence": conf, "reason": "x"})}})
+    job = ai.Job(account="acct", message_id="<j@x>", uidvalidity=1, uid=1, folder="INBOX", score_before=-1.0, threshold=8.0,
+                 queued_at=now, deadline=now + 60, messages=[], judged_low=judged_low)
+    assert ai.process(h.db.conn, job, now_fn=lambda: now)["points"] == pytest.approx(want)

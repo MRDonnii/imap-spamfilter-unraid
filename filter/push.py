@@ -1284,6 +1284,7 @@ def on_review(conn: sqlite3.Connection, acc: Any, *, now: int | None = None) -> 
         judged_keys: set[str] | None = None
         ai_sure: set[tuple[str, str]] | None = None
         ai_ham: set[tuple[str, str]] | None = None
+        campaigns: dict[str, int] = {}
         for r in rows:
             addr = _addr_of(r["sender"])
             if addr and addr not in cache:
@@ -1291,13 +1292,20 @@ def on_review(conn: sqlite3.Connection, acc: Any, *, now: int | None = None) -> 
             known = cache.get(addr, 0)
             if not review_qualifies(r, user=user, threshold=thr, known=known):
                 continue
-            if review_borderline_only(r, user=user, threshold=thr, known=known):
-                import judged  # noqa: PLC0415
+            import judged  # noqa: PLC0415
 
-                if judged_keys is None:
-                    judged_keys = judged.judged_spam(conn, t)
-                    ai_sure = judged.ai_sure_spam(conn, t)
-                    ai_ham = judged.ai_sure_ham(conn, t)
+            if judged_keys is None:
+                judged_keys = judged.judged_spam(conn, t)
+                ai_sure = judged.ai_sure_spam(conn, t)
+                ai_ham = judged.ai_sure_ham(conn, t)
+                campaigns = judged.campaign_senders(conn, t)
+            mail = (account, str(r["message_id"]))
+            if judged.settled(sender=r["sender"], subject=r["subject"], action=r["our_action"],
+                              rule_hit=r["rule_hit"], names=_symbol_names(r["symbols"]), user=user,
+                              judged=judged_keys, campaigns=campaigns, ai_spam=mail in (ai_sure or set()),
+                              ai_ham=mail in (ai_ham or set())):
+                continue        # 2.24: already decided (judged.settled, as in Tjek disse)
+            if review_borderline_only(r, user=user, threshold=thr, known=known):
                 if judged_keys and judged.already_judged(r["sender"], judged_keys):
                     continue
                 if (account, str(r["message_id"])) in (ai_ham or set()):
@@ -1311,8 +1319,6 @@ def on_review(conn: sqlite3.Connection, acc: Any, *, now: int | None = None) -> 
                         conn, account, r["sender"], str(r["message_id"]), _row_ts(r)):
                     continue
             elif review_protected_only(r, user=user, threshold=thr, known=known):
-                import judged  # noqa: PLC0415
-
                 if judged.protected_hidden(_symbol_names(r["symbols"]), r["our_score"], thr):
                     continue
             n += 1

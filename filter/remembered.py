@@ -6,13 +6,18 @@ the address for freemail) in the SAME mailbox is handled by its own score:
 
   * score at or over the threshold: caught as before, marked TH_USER_JUDGED
     (0 points) so the WebUI shows it as decided - nothing to press;
-  * score up to EDGE_RANGE under the threshold: TH_USER_JUDGED adds
-    BOOST points, so it is caught automatically. Between EDGE_RANGE and
-    BOOST under the threshold it is "on the edge" (option 'kant'): caught,
-    and shown once per sender in "Tjek disse";
-  * further below (it looks like ordinary mail), or from a sender the
-    mailbox corresponds with (known contact / reply): no points -
-    TH_USER_JUDGED_LOW (0) delivers it and lists it in "Tjek disse".
+  * score up to BOOST under the threshold: TH_USER_JUDGED adds BOOST points,
+    so it is caught automatically;
+  * further below, but a newsletter or other mass mail from a sender called
+    spam SURE_VERDICTS times or more in this mailbox: caught too ('fast',
+    2.24) - the people have answered often enough;
+  * otherwise, or from a sender the mailbox corresponds with (known contact /
+    reply): no points - TH_USER_JUDGED_LOW (0) delivers it. The local AI gets
+    a look (ai_verdict.py); when it agrees that it is spam, the mail is
+    caught, else it simply stays in the inbox.
+
+Nobody is asked about any of them (2.24.0; 2.23 listed the last two kinds in
+"Tjek disse", which became 20 more questions a week).
 
 A release / "ikke spam" of ANY mail from the sender, in any mailbox, makes the
 filter forget the sender again (never fight a person's own release). Viruses
@@ -32,7 +37,7 @@ import judged
 
 DAYS = 180                   # a verdict older than this is forgotten
 BOOST = 4.0                  # points under the threshold that still count as spam
-EDGE_RANGE = 2.0             # caught without a look when at most this far under
+SURE_VERDICTS = 3            # spam verdicts after which mass mail is caught at any score
 CACHE_S = 60                 # the engine reuses one mailbox's list this long
 SYMBOL = "TH_USER_JUDGED"
 SYMBOL_LOW = "TH_USER_JUDGED_LOW"
@@ -89,10 +94,10 @@ def forget_cache() -> None:
 
 
 def symbol(known: dict[str, int], sender: Any, final: float, threshold: float, names: Any,
-           threat: str | None) -> dict | None:
+           threat: str | None, subject: Any = None) -> dict | None:
     """The TH_USER_JUDGED / TH_USER_JUDGED_LOW symbol for one scan, or None
     (sender not remembered, or a threat). Options: verdict count, then
-    'fanget' (over the threshold), 'auto', 'kant', 'lav' or 'kontakt'."""
+    'fanget' (over the threshold), 'auto', 'fast', 'lav' or 'kontakt'."""
     if threat:
         return None
     key = judged.sender_key(sender)
@@ -100,34 +105,20 @@ def symbol(known: dict[str, int], sender: Any, final: float, threshold: float, n
     if not key or count <= 0:
         return None
     n = str(count)
-    if set(names or ()) & CONTACT_NAMES:
+    names = set(names or ())
+    if names & CONTACT_NAMES:
         return {"n": SYMBOL_LOW, "s": 0.0, "o": [n, "kontakt"]}
     if final >= threshold:
         return {"n": SYMBOL, "s": 0.0, "o": [n, "fanget"]}
     under = threshold - final
-    if under <= EDGE_RANGE:
-        return {"n": SYMBOL, "s": BOOST, "o": [n, "auto"]}
     if under <= BOOST:
-        return {"n": SYMBOL, "s": BOOST, "o": [n, "kant"]}
+        return {"n": SYMBOL, "s": BOOST, "o": [n, "auto"]}
+    if count >= SURE_VERDICTS and names & judged.BULK_NAMES and not judged.transactional(subject, names):
+        return {"n": SYMBOL, "s": round(under + 0.01, 3), "o": [n, "fast"]}
     return {"n": SYMBOL_LOW, "s": 0.0, "o": [n, "lav"]}
 
 
-def needs_look(symbols: list[dict] | None) -> str:
-    """'kant' / 'lav' / 'kontakt' when a stored mail should be shown in
-    "Tjek disse" because of this feature, '' otherwise."""
-    for s in symbols or []:
-        if s.get("n") in (SYMBOL, SYMBOL_LOW):
-            opts = s.get("o") or []
-            why = str(opts[1]) if len(opts) > 1 else ""
-            return why if why in ("kant", "lav", "kontakt") else ""
-    return ""
-
-
 def decided(symbols: list[dict] | None) -> bool:
-    """A caught mail the filter decided on a person's earlier verdict
-    ('fanget' / 'auto'): nothing for anybody to press."""
-    for s in symbols or []:
-        if s.get("n") == SYMBOL:
-            opts = s.get("o") or []
-            return len(opts) > 1 and str(opts[1]) in ("fanget", "auto")
-    return False
+    """A caught mail the filter decided on a person's earlier verdict:
+    nothing for anybody to press."""
+    return any(s.get("n") == SYMBOL for s in symbols or [])
