@@ -925,11 +925,16 @@ def test_review_jobs_wait_for_inbox_mail(eng, monkeypatch, ollama):
 def test_mail_from_a_sender_called_spam_is_judged_at_any_score():
     s = ai.normalize_settings({"mode": "on", "url": URL})
     low = {"spam": False, "final": -2.0}
+
+    def called(n, names=(), subject="Ugens tilbud"):
+        sc = _sc(**low, names={"TH_USER_JUDGED_LOW", *names})
+        sc.symbols, sc.subject = [{"n": "TH_USER_JUDGED_LOW", "s": 0.0, "o": [str(n), "lav"]}], subject
+        return ai.skip_reason(None, sc, our_action="none", flags=(), prior=None, settings=s)
+
     assert ai.skip_reason(None, _sc(**low), our_action="none", flags=(), prior=None, settings=s) == "band"
-    assert ai.skip_reason(None, _sc(**low, names={"TH_USER_JUDGED_LOW"}), our_action="none", flags=(), prior=None,
-                          settings=s) is None
-    assert ai.skip_reason(None, _sc(**low, names={"TH_USER_JUDGED_LOW", "TH_KNOWN_CONTACT"}), our_action="none", flags=(),
-                          prior=None, settings=s) == "contact"
+    assert called(2) is None and called(1) == "band"                       # one press is not enough
+    assert called(2, {"TH_KNOWN_CONTACT"}) == "contact"
+    assert called(2, {"DMARC_POLICY_ALLOW"}, "Din login-kode er 1234") == "band"
 
 
 @pytest.mark.parametrize("judged_low,verdict,conf,want", [

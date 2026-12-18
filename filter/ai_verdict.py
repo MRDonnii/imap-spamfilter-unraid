@@ -133,10 +133,13 @@ PROTECTED_SYMBOL = "TH_PROTECTED_RCPT"
 # freemail sender, Google's Gmail relay, a first contact, a QR / Sanesecurity
 # trial hit. Known contacts and the protected recipients (TH_PROTECTED_RCPT)
 # are still never shown (their mail could never get AI points anyway).
-# 2.24: mail that looks ordinary from a sender a person called spam in this
-# mailbox (remembered.py). The AI sees it at any score; when it is sure too,
-# person and AI agree and the points reach the threshold.
+# 2.24: mail that looks ordinary from a sender a person called spam at least
+# JUDGED_LOW_MIN times in this mailbox (remembered.py). The AI sees it at any
+# score; when it is sure too, person and AI agree and the points reach the
+# threshold. One press is not enough: the model calls most mass mail spam,
+# also wanted notifications (measured on live mail).
 JUDGED_LOW_SYMBOL = "TH_USER_JUDGED_LOW"
+JUDGED_LOW_MIN = 2
 SUSPECT_SYMBOLS = frozenset({"TH_LURE_SUBJECT", "TH_LURE_SUBJECT_STRONG", "FREEMAIL_FROM", "TH_GOOGLE_RELAY_ENV",
                              "TH_FREEMAIL_VIA_GOOGLE", "TH_FIRST_CONTACT", "TH_SUBJECT_BRAND", "TH_QR_TRIAL",
                              "TH_QR_SUSPICIOUS", "TH_CLAM_3P_TRIAL", "FREEMAIL_REPLYTO_NEQ_FROM",
@@ -885,7 +888,7 @@ def skip_reason(acc: Any, sc: Any, *, our_action: str | None, flags: Iterable[st
     if "\\Flagged" in fl or "\\Seen" in fl or "\\Deleted" in fl:
         return "flags"
     low, high = band(settings, sc.thr)
-    if not (low <= float(sc.final) < high) and not suspect and JUDGED_LOW_SYMBOL not in names:
+    if not (low <= float(sc.final) < high) and not suspect and not _judged_low(sc):
         return "band"
     return None
 
@@ -937,8 +940,13 @@ def review_candidate(sc: Any, *, our_action: str | None, flags: Iterable[str], p
 def _judged_low(sc: Any) -> bool:
     import judged  # noqa: PLC0415
 
-    names = frozenset(sc.names or ())
-    return JUDGED_LOW_SYMBOL in names and not judged.transactional(getattr(sc, "subject", None), names)
+    if judged.transactional(getattr(sc, "subject", None), sc.names):
+        return False
+    for s in getattr(sc, "symbols", None) or ():
+        if s.get("n") == JUDGED_LOW_SYMBOL:
+            opts = [str(o) for o in s.get("o") or ()]
+            return len(opts) > 1 and opts[1] == "lav" and opts[0].isdigit() and int(opts[0]) >= JUDGED_LOW_MIN
+    return False
 
 
 @dataclass

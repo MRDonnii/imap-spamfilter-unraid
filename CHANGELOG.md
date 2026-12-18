@@ -12,7 +12,7 @@
 - **Den lokale AI ser flere mails:** også mail til beskyttede adresser og mail op til 10 point over grænsen. Den
   flytter eller frigiver intet her; svaret bruges kun til sorteringen.
 - **Afsendere, der er kaldt spam:** Er en afsender kaldt spam mindst 3 gange i en postkasse, bliver dens reklamer
-  fanget uanset score. Er den kaldt spam 1-2 gange, og er den lokale AI også sikker, bliver mailen fanget. Ellers
+  fanget uanset score. Er den kaldt spam 2 gange, og er den lokale AI også sikker, bliver mailen fanget. Ellers
   kommer den ind som normalt. Kortet "afsendere, du har kaldt spam før" er fjernet. Frigiv en mail, så glemmer
   filteret afsenderen igen.
 

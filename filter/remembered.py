@@ -12,9 +12,9 @@ the address for freemail) in the SAME mailbox is handled by its own score:
     spam SURE_VERDICTS times or more in this mailbox: caught too ('fast',
     2.24) - the people have answered often enough;
   * otherwise, or from a sender the mailbox corresponds with (known contact /
-    reply): no points - TH_USER_JUDGED_LOW (0) delivers it. The local AI gets
-    a look (ai_verdict.py); when it agrees that it is spam, the mail is
-    caught, else it simply stays in the inbox.
+    reply): no points - TH_USER_JUDGED_LOW (0) delivers it. From the
+    second verdict the local AI gets a look (ai_verdict.py); when it is sure
+    it is spam, the mail is caught, else it simply stays in the inbox.
 
 Nobody is asked about any of them (2.24.0; 2.23 listed the last two kinds in
 "Tjek disse", which became 20 more questions a week).
