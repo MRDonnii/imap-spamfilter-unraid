@@ -7,7 +7,7 @@
 # carries the suffix -filter so it can never be mistaken for the AIO image.
 #
 # Build (from the source dir on Unraid, tag from deploy/versions.env):
-#   docker build -t imap-spamfilter-unraid:2.24.0-filter -f filter/Dockerfile.unraid filter
+#   docker build -t imap-spamfilter-unraid:2.25.0-filter -f filter/Dockerfile.unraid filter
 # (deploy/recreate-filter.sh --build does exactly this.)
 #
 # The base is the pinned upstream image (Python 3.14 + Flask/waitress/
@@ -75,6 +75,9 @@ RUN set -eu; \
     find /app -type f -exec chmod 0644 {} +; \
     chown root:root /usr/local/bin/sfctl; \
     chmod 0755 /usr/local/bin/sfctl; \
+    python /app/tailscale_fetch.py "$(uname -m)" /tmp/ts-out; \
+    install -m 0755 /tmp/ts-out/tailscale /tmp/ts-out/tailscaled /usr/local/bin/; \
+    rm -rf /tmp/ts-out; \
     getent group 10099 >/dev/null || groupadd --system --gid 10099 spamfilter; \
     getent passwd 10099 >/dev/null || useradd --system --uid 10099 --gid 10099 \
         --no-create-home --home-dir /tmp --shell /usr/sbin/nologin spamfilter; \
@@ -97,6 +100,6 @@ ENTRYPOINT ["python", "-u", "filter.py"]
 
 LABEL org.opencontainers.image.title="imap-spamfilter-unraid" \
       org.opencontainers.image.description="spamfilter 2.0 (pinned upstream base, local engine and WebUI)" \
-      org.opencontainers.image.version="2.24.0-unraid" \
+      org.opencontainers.image.version="2.25.0-unraid" \
       org.opencontainers.image.vendor="imap-spamfilter-unraid" \
       org.opencontainers.image.source="local:<app dir>/source"

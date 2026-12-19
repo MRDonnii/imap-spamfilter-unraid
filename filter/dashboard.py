@@ -81,6 +81,7 @@ Run `python dashboard.py` for an interactive add-user helper, or
 
 from __future__ import annotations
 
+import atexit
 import base64
 import hashlib
 import hmac
@@ -129,7 +130,7 @@ RELOAD_FILE = STATE_DIR / "reload_requested"
 STATIC_DIR = Path(__file__).with_name("static")
 FAVICON_PATH = Path(__file__).with_name("favicon.png")
 
-FALLBACK_VERSION = "2.24.0"
+FALLBACK_VERSION = "2.25.0"
 DASHBOARD_PORT = 8080
 PBKDF2_ITERATIONS = 600_000
 SESSION_LIFETIME = 12 * 3600      # absolute
@@ -357,10 +358,19 @@ def _forwarded_client(environ: dict) -> str | None:
     return str(first) if first is not None else None
 
 
+def _remote_access_peer(environ: dict) -> tuple[bool, str]:
+    try:
+        import remote_access  # noqa: PLC0415
+    except ModuleNotFoundError:
+        return False, ""
+    return remote_access.is_tailscale_serve_peer(environ)
+
+
 class ProxyHeaders:
     """WSGI middleware: honour forwarded headers only from trusted peers.
 
-    For a peer in TRUSTED_PROXIES: REMOTE_ADDR becomes the real client
+    For a peer in TRUSTED_PROXIES (or the built-in Tailscale serve proxy on
+    loopback while remote_access is active): REMOTE_ADDR becomes the real client
     (CF-Connecting-IP / X-Forwarded-For), wsgi.url_scheme follows
     X-Forwarded-Proto and Host follows X-Forwarded-Host. Cloudflare Access'
     Cf-Access-Authenticated-User-Email is kept (for the audit log) only then;
@@ -374,11 +384,27 @@ class ProxyHeaders:
         peer = environ.get("REMOTE_ADDR", "") or ""
         had_headers = any(environ.get(k) for k in _FORWARD_HEADERS)
         cf_user = (environ.pop("HTTP_CF_ACCESS_AUTHENTICATED_USER_EMAIL", "") or "").strip()
+        via_ts, ts_user = _remote_access_peer(environ)
         environ["sf.peer"] = peer
         environ["sf.proxied"] = False
+        environ["sf.tailscale"] = False
+        environ["sf.ts_user"] = ""
         environ["sf.cf_user"] = ""
         environ["sf.ignored_proxy_headers"] = False
-        if TRUSTED_PROXY_NETS and is_trusted_proxy(peer):
+        if via_ts:
+            environ["sf.proxied"] = True
+            environ["sf.tailscale"] = True
+            environ["sf.ts_user"] = ts_user
+            client = _forwarded_client(environ)
+            if client:
+                environ["REMOTE_ADDR"] = client
+            proto = _last_value(environ.get("HTTP_X_FORWARDED_PROTO")).lower()
+            if proto in ("http", "https"):
+                environ["wsgi.url_scheme"] = proto
+            fhost = _last_value(environ.get("HTTP_X_FORWARDED_HOST"))
+            if fhost and _HOST_RE.fullmatch(fhost):
+                environ["HTTP_HOST"] = fhost
+        elif TRUSTED_PROXY_NETS and is_trusted_proxy(peer):
             environ["sf.proxied"] = had_headers
             client = _forwarded_client(environ)
             if client:
@@ -409,9 +435,45 @@ def via_proxy() -> bool:
     return bool(request.environ.get("sf.proxied"))
 
 
+def via_tailscale() -> bool:
+    return bool(request.environ.get("sf.tailscale"))
+
+
+def tailscale_user() -> str:
+    """Tailscale user identity - only ever from our built-in Tailscale serve proxy."""
+    return str(request.environ.get("sf.ts_user") or "")
+
+
 def cf_access_user() -> str:
     """Cloudflare Access identity - only ever from a trusted proxy."""
     return str(request.environ.get("sf.cf_user") or "")
+
+
+def remote_access_manager():
+    """Lazily configure and return the built-in Tailscale manager."""
+    import remote_access  # noqa: PLC0415
+
+    mgr = remote_access.manager()
+    if mgr is None or mgr.state_dir != STATE_DIR:
+        def _set(key: str, value: str) -> None:
+            settings_set(key, value)
+            if has_request_context() and key == "external_url":
+                g.pop("_external_url", None)
+
+        def _audit(action: str, detail: str) -> None:
+            try:
+                audit(action, detail=detail)
+            except Exception:
+                pass
+
+        mgr = remote_access.configure(
+            settings_get,
+            _set,
+            STATE_DIR,
+            app_port=DASHBOARD_PORT,
+            audit=_audit,
+        )
+    return mgr
 
 _ASSET_TAG: str | None = None
 
@@ -4906,6 +4968,12 @@ def start() -> None:
         ui_push._push().ensure_worker()  # 2.5.0 push notifications (idempotent; the engine starts it too)
     except Exception as ex:  # noqa: BLE001 - push is optional, the UI is not
         log.error("push worker not started: %s", type(ex).__name__)
+    try:
+        mgr = remote_access_manager()
+        mgr.autostart()
+        atexit.register(mgr.shutdown)
+    except Exception as ex:  # noqa: BLE001 - Tailscale is optional, the UI is not
+        log.error("remote access not started: %s", type(ex).__name__)
     users = load_users()
     if not users:
         log.warning("no dashboard users configured; add one with `python /app/dashboard.py`")

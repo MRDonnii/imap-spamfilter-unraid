@@ -119,7 +119,9 @@ STATE_SKIP_NAMES = frozenset({
     "heartbeat", "reload_requested", "boot_id", KEY_FILE, KEY_SHOWN_FILE, LOCK_FILE, STATUS_FILE,
     OFFSITE_STATUS_FILE, "backup-status.json", "host-status.json", "health.json",
 })
-STATE_SKIP_SUFFIXES = ("-wal", "-shm", "-journal", ".tmp", ".part", ".lock", ".new")
+STATE_SKIP_SUFFIXES = ("-wal", "-shm", "-journal", ".tmp", ".part", ".lock", ".new", ".sock")
+# Top-level dirs below state/ never archived (machine-specific Tailscale node/binaries).
+STATE_SKIP_DIRS = frozenset({"tailscale", "tailscale-bin"})
 # Paths below state/ never archived: the GitHub token handed to the host's
 # update helper (2.11.2, plain text for at most a minute - updates.py).
 STATE_SKIP_PATHS = frozenset({"update/request.token"})
@@ -701,6 +703,8 @@ def _skip_state(rel: PurePosixPath) -> bool:
     name = rel.name
     if any(part.startswith(".") for part in rel.parts):
         return True  # temp files, our own work dirs
+    if rel.parts and rel.parts[0] in STATE_SKIP_DIRS:
+        return True
     if len(rel.parts) == 1 and name in STATE_SKIP_NAMES:
         return True
     if rel.as_posix() in STATE_SKIP_PATHS:

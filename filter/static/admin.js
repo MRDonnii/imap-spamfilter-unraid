@@ -518,8 +518,100 @@
     });
   }
 
+  // --------------------------------------------------- built-in Tailscale (2.25.0)
+  function initTailscalePanel() {
+    var panel = $("[data-ts-panel]");
+    if (!panel || panel.getAttribute("data-ts-poll") !== "1") return;
+    var timer = null;
+    function render(st) {
+      var badgeWrap = $("[data-ts-badge]", panel);
+      var body = $("[data-ts-body]", panel);
+      if (!body) return;
+      var labels = {
+        off: ["Fra", "neutral"],
+        installing: ["Henter…", "info"],
+        starting: ["Starter…", "info"],
+        needs_login: ["Afventer login", "warn"],
+        needs_approval: ["Afventer godkendelse", "warn"],
+        running: st.https_ok ? ["Klar (HTTPS)", "ok"] : ["Mangler HTTPS", "warn"],
+        missing: ["Ikke tilgængelig", "neutral"],
+        error: ["Fejl", "bad"]
+      };
+      var pair = labels[st.state] || [st.state || "Fra", "neutral"];
+      if (badgeWrap) {
+        badgeWrap.textContent = "";
+        var sp = document.createElement("span");
+        sp.className = "badge badge-" + pair[1];
+        sp.textContent = pair[0];
+        badgeWrap.appendChild(sp);
+      }
+      body.textContent = "";
+      if (st.message) {
+        var p = document.createElement("p");
+        p.className = "muted small mt-1";
+        p.textContent = st.message;
+        body.appendChild(p);
+      }
+      if (st.login_url && st.login_url.indexOf("https://") === 0) {
+        var d1 = document.createElement("div");
+        d1.className = "form-actions";
+        var a1 = document.createElement("a");
+        a1.className = "btn btn-primary";
+        a1.href = st.login_url;
+        a1.target = "_blank";
+        a1.rel = "noopener noreferrer";
+        a1.textContent = "Log ind i Tailscale";
+        d1.appendChild(a1);
+        body.appendChild(d1);
+      }
+      if (st.https_hint) {
+        var box = document.createElement("div");
+        box.className = "alert alert-warn mt-1";
+        box.textContent = st.https_hint;
+        if (st.https_url && st.https_url.indexOf("https://") === 0) {
+          var a2 = document.createElement("a");
+          a2.className = "btn btn-primary btn-sm ml-1";
+          a2.href = st.https_url;
+          a2.target = "_blank";
+          a2.rel = "noopener noreferrer";
+          a2.textContent = "Slå HTTPS til i Tailscale";
+          box.appendChild(document.createTextNode(" "));
+          box.appendChild(a2);
+        }
+        body.appendChild(box);
+      }
+      if (st.url && st.url.indexOf("https://") === 0) {
+        var d2 = document.createElement("div");
+        d2.className = "form-actions";
+        var a3 = document.createElement("a");
+        a3.className = "btn btn-primary";
+        a3.href = st.url;
+        a3.target = "_blank";
+        a3.rel = "noopener noreferrer";
+        a3.textContent = "Åbn over sikker HTTPS (" + st.url + ")";
+        d2.appendChild(a3);
+        body.appendChild(d2);
+        if (timer) { clearInterval(timer); timer = null; }
+      }
+    }
+    function poll() {
+      fetch("/api/remote-access/status", { headers: { Accept: "application/json" } })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (st) {
+          if (!st || !st.ok) return;
+          render(st);
+          if (!st.enabled || (st.state === "running" && st.https_ok) || st.state === "missing") {
+            if (timer) { clearInterval(timer); timer = null; }
+          }
+        })
+        .catch(function () {});
+    }
+    timer = setInterval(poll, 3000);
+  }
+
   function init() {
     initSmtpForms();
+    initTailscalePanel();
     initCheckGroups();
     initPwGenerators();
     initAccessForms();

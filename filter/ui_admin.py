@@ -275,6 +275,8 @@ AUDIT_LABELS: dict[str, str] = {
     "twofa_disable": "To-trins-login slået fra", "twofa_recovery_new": "Nye genoprettelseskoder",
     "twofa_required": "To-trins-login krævet", "twofa_reset": "To-trins-login nulstillet",
     "settings_external_url": "Ekstern adresse ændret",
+    "tailscale_enable": "Tailscale slået til", "tailscale_disable": "Tailscale slået fra",
+    "tailscale_logout": "Logget ud af Tailscale", "tailscale_ready": "Tailscale klar",
     "find_mail": "Søgt i postkassen", "find_move": "Fundet mail flyttet til indbakken",
     "undo_moves": "Fortryd flytninger startet", "undo_cancel": "Fortryd flytninger stoppet",
     "account_resume_moves": "Flytning genoptaget", "account_threshold_suggestion": "Forslag til følsomhed brugt",
@@ -5171,11 +5173,97 @@ def _admins_without_2fa(users: dict) -> list[str]:
     return sorted(n for n, u in users.items() if u.admin and not tf.get(n, {}).get("enabled"))
 
 
+def _tailscale_panel(st: dict) -> str:
+    """Built-in Tailscale HTTPS block inside Indstillinger -> Adgang udefra (2.25.0)."""
+    state = str(st.get("state") or "off")
+    enabled = bool(st.get("enabled"))
+    hostname = str(st.get("hostname") or "spamfilter")
+    url = str(st.get("url") or "")
+    login_url = str(st.get("login_url") or "")
+    https_url = str(st.get("https_url") or "")
+    https_hint = str(st.get("https_hint") or "")
+    msg = str(st.get("message") or "")
+    badge_map = {
+        "off": ("Fra", "neutral"),
+        "installing": ("Henter…", "info"),
+        "starting": ("Starter…", "info"),
+        "needs_login": ("Afventer login", "warn"),
+        "needs_approval": ("Afventer godkendelse", "warn"),
+        "running": ("Klar (HTTPS)", "ok") if st.get("https_ok") else ("Mangler HTTPS", "warn"),
+        "missing": ("Ikke tilgængelig", "neutral"),
+        "error": ("Fejl", "bad"),
+    }
+    b_txt, b_tone = badge_map.get(state, (state, "neutral"))
+    poll = "1" if (enabled and state in ("installing", "starting", "needs_login", "needs_approval")
+                   or (state == "running" and not st.get("https_ok"))) else "0"
+    details: list[str] = [f'<p class="muted small mt-1" data-ts-msg>{h(msg)}</p>']
+    if login_url:
+        details.append(
+            '<div class="form-actions" data-ts-login>'
+            + f'<a class="btn btn-primary" href="{h(login_url)}" target="_blank" rel="noopener noreferrer">'
+            + f'{kit.icon("lock")} Log ind i Tailscale</a></div>'
+        )
+    if https_hint:
+        act = (
+            f'<a class="btn btn-primary btn-sm" href="{h(https_url)}" target="_blank" rel="noopener noreferrer">'
+            'Slå HTTPS til i Tailscale</a>'
+            if https_url else ""
+        )
+        details.append(kit.alert(https_hint, "warn", title="HTTPS-certifikat mangler", action_html=act))
+    if url:
+        details.append(
+            '<div class="form-actions" data-ts-url>'
+            + f'<a class="btn btn-primary" href="{h(url)}" target="_blank" rel="noopener noreferrer">'
+            + f'{kit.icon("lock")} Åbn over sikker HTTPS ({h(url)})</a></div>'
+        )
+    if not enabled:
+        controls = kit.post_form(
+            "/settings/tailscale/enable",
+            kit.form_field(
+                "Tailscale-navn",
+                kit.input_(
+                    "hostname",
+                    hostname,
+                    attrs='id="f-ts-hostname" maxlength="63" placeholder="spamfilter" '
+                          'autocapitalize="none" spellcheck="false"',
+                ),
+                hint="Giver automatisk adressen https://<navn>.<dit-tailnet>.ts.net med rigtigt HTTPS-certifikat "
+                     "– uden port-åbning eller Cloudflare Tunnel. Låser både Passkeys og push-notifikationer op.",
+            )
+            + '<div class="form-actions">'
+            + kit.button("Slå Tailscale HTTPS til", kind="primary", icon="lock")
+            + "</div>",
+            cls="ext-form",
+        )
+    else:
+        controls = (
+            '<div class="form-actions">'
+            + kit.post_form("/settings/tailscale/disable", kit.button("Slå Tailscale fra", kind="secondary", size="sm"))
+            + kit.post_form(
+                "/settings/tailscale/logout",
+                kit.button("Log ud og glem enhed", kind="danger", size="sm"),
+                attrs='data-confirm="Log spamfilteret helt ud af Tailscale og slet Tailscale-tilstanden?"',
+            )
+            + "</div>"
+        )
+    return (
+        f'<div class="ts-panel mt-2" data-ts-panel data-ts-poll="{poll}">'
+        f'<div class="ts-head"><strong>Indbygget Tailscale HTTPS</strong> '
+        f'<span data-ts-badge>{kit.badge(b_txt, b_tone)}</span></div>'
+        f'<div data-ts-body>{"".join(details)}</div>'
+        f'{controls}'
+        "</div>"
+    )
+
+
 def _connection_card(users: dict) -> str:
     """Adgang udefra: how THIS request reached the filter (scheme, proxy,
-    client IP), the configured external address and plain-Danish advice."""
+    client IP), built-in Tailscale HTTPS, the configured external address and
+    plain-Danish advice."""
     https = request.is_secure
     proxied = ui.via_proxy()
+    via_ts = ui.via_tailscale()
+    ts_user = ui.tailscale_user()
     peer = ui.request_peer()
     client = request.remote_addr or ""
     ext = ui.external_url()
@@ -5183,9 +5271,13 @@ def _connection_card(users: dict) -> str:
     cloudflare = bool(request.headers.get("Cf-Ray")) and proxied
     ignored = bool(request.environ.get("sf.ignored_proxy_headers"))
     trusted = ui.TRUSTED_PROXIES_SPEC
+    ts_status = ui.remote_access_manager().status()
     if https:
         tone, ic, head, sub = "ok", "lock", "Krypteret forbindelse (HTTPS)", (
-            "Via Cloudflare Tunnel." if cloudflare else "Via en betroet proxy." if proxied else "Direkte forbindelse.")
+            "Via indbygget Tailscale." if via_ts
+            else "Via Cloudflare Tunnel." if cloudflare
+            else "Via en betroet proxy." if proxied
+            else "Direkte forbindelse.")
     elif proxied:
         tone, ic, head, sub = "warn", "alert-triangle", "Via proxy – men uden HTTPS", \
             "Proxyen sender X-Forwarded-Proto: http. Brug HTTPS hele vejen udefra."
@@ -5196,9 +5288,10 @@ def _connection_card(users: dict) -> str:
             f"<div><b>{h(head)}</b><span>{h(sub)}</span></div></div>")
     trusted_html = (f'<span class="mono-list">{"".join(kit.chip(t.strip(), "neutral") for t in trusted.split(","))}</span>'
                     if trusted else '<span class="faint">Ingen – TRUSTED_PROXIES er tom</span>')
-    kv = kit.kv_list([
+    kv_rows = [
         ("Forbindelse", kit.badge("HTTPS", "ok") if https else kit.badge("HTTP", "neutral")),
-        ("Via proxy", (f"Ja – fra <span class=\"mono small\">{h(peer)}</span>" if proxied else "Nej")),
+        ("Via proxy", ("Ja – indbygget Tailscale" if via_ts
+                       else f"Ja – fra <span class=\"mono small\">{h(peer)}</span>" if proxied else "Nej")),
         ("Din IP", f'<span class="mono small">{h(client)}</span>'),
         # 2.3: what 'Kun lokalt' users see from where this request comes from.
         ("Hjemmenetværk", (kit.badge("Ja", "ok") + ' <span class="faint small">“Kun lokalt”-brugere kan logge ind herfra'
@@ -5211,8 +5304,11 @@ def _connection_card(users: dict) -> str:
         ("Sikre cookies", ("Ja (Secure)" if (https or app.config.get("SESSION_COOKIE_SECURE"))
                            else "Nej – sættes automatisk over HTTPS")),
         ("HSTS", "Slået til" if https else "Kun over HTTPS"),
-        ("Cloudflare Access", h(cf_user) if cf_user else '<span class="faint">Ingen identitet modtaget</span>'),
-    ])
+    ]
+    if via_ts or ts_user:
+        kv_rows.append(("Tailscale-bruger", h(ts_user) if ts_user else '<span class="faint">Tailnet-enhed</span>'))
+    kv_rows.append(("Cloudflare Access", h(cf_user) if cf_user else '<span class="faint">Ingen identitet modtaget</span>'))
+    kv = kit.kv_list(kv_rows)
     advice: list[str] = []
     if ignored:
         advice.append(kit.alert(
@@ -5223,33 +5319,35 @@ def _connection_card(users: dict) -> str:
         advice.append(kit.alert("Den eksterne adresse bruger ikke HTTPS. Adgangskoder og cookies kan så læses "
                                 "undervejs – brug https://.", "bad", title="Usikker ekstern adresse"))
     no2fa = _admins_without_2fa(users)
-    if (ext or proxied) and no2fa:
+    if (ext or proxied or ts_status.get("enabled")) and no2fa:
         advice.append(kit.alert(
             "Disse administratorer har ikke to-trins-login: " + ", ".join(no2fa) + ". Slå det til, før spamfilteret "
             "kan nås udefra.", "warn", title="To-trins-login mangler",
             action_html=kit.button("Brugere", href="/users", kind="secondary", size="sm")))
-    if proxied and https and not cf_user:
+    if proxied and https and not cf_user and not via_ts:
         advice.append(kit.alert("Overvej Cloudflare Access (Zero Trust) foran tunnellen, så kun godkendte "
                                 "e-mailadresser overhovedet når frem til login-siden.", "info"))
-    if not ext:
+    if not ext and not ts_status.get("enabled"):
         advice.append(kit.alert(
-            "Vil du kunne bruge spamfilteret udefra – og installere det som app på Android? Opret en Cloudflare Tunnel "
-            f"til {'filterets lokale adresse' if proxied else 'http://' + request.host} med dit eget domæne, beskyt "
-            "den med Cloudflare Access, sæt TRUSTED_PROXIES til cloudflared's IP og skriv adressen her.", "info",
-            title="Adgang udefra"))
-    if https and proxied and cf_user and not no2fa:
-        advice.append(kit.alert("Alt ser godt ud: HTTPS, betroet proxy, Cloudflare Access og to-trins-login.", "ok"))
+            "Slå indbygget Tailscale HTTPS til herunder for sikker fjernadgang, Passkeys og mobil-push – "
+            f"eller opret en Cloudflare Tunnel til {'filterets lokale adresse' if proxied else 'http://' + request.host} "
+            "og skriv adressen her.", "info", title="Adgang udefra"))
+    if https and (via_ts or (proxied and cf_user)) and not no2fa:
+        advice.append(kit.alert(
+            "Alt ser godt ud: HTTPS via Tailscale og to-trins-login." if via_ts
+            else "Alt ser godt ud: HTTPS, betroet proxy, Cloudflare Access og to-trins-login.", "ok"))
     form = kit.post_form(
         "/settings/external-url",
         kit.form_field("Ekstern adresse", kit.input_("external_url", ext, attrs='id="f-external-url" maxlength="200" '
-                                                     'placeholder="https://spam.dit-domæne.dk" inputmode="url" '
+                                                     'placeholder="https://spamfilter.dit-tailnet.ts.net" inputmode="url" '
                                                      'autocapitalize="none" spellcheck="false"'),
-                       hint="Den offentlige adresse (fx via Cloudflare Tunnel). Bruges til sikkerhedstjek af formularer "
-                            "og vises i app-vejledningen. Tom = kun lokal adgang.")
+                       hint="Udfyldes automatisk af indbygget Tailscale – eller angiv din egen offentlige HTTPS-adresse "
+                            "(fx via Cloudflare Tunnel). Bruges til Passkeys, push-notifikationer og sikkerhedstjek.")
         + '<div class="form-actions">' + kit.button("Gem adresse", kind="primary", icon="check") + "</div>",
         cls="ext-form")
-    return (f'<div id="ekstern">' + kit.card(hero + kv + f'<div class="advice">{"".join(advice)}</div>' + form,
-                                             title="Adgang udefra", subtitle="Proxy, HTTPS og Cloudflare Tunnel.")
+    ts_html = _tailscale_panel(ts_status)
+    return (f'<div id="ekstern">' + kit.card(hero + kv + f'<div class="advice">{"".join(advice)}</div>' + ts_html + form,
+                                             title="Adgang udefra", subtitle="Indbygget Tailscale HTTPS, proxy og Cloudflare Tunnel.")
             + "</div>")
 
 
@@ -5278,6 +5376,36 @@ def settings_external_url():
     ui.audit("settings_external_url", detail=f"{old or '-'} -> {value or '-'}")
     return ui.respond("Den eksterne adresse er gemt." if value else "Den eksterne adresse er fjernet.",
                       next_url="/settings#ekstern", refresh=True)
+
+
+@app.get("/api/remote-access/status")
+@ui.admin_required
+def api_remote_access_status():
+    return jsonify({"ok": True, **ui.remote_access_manager().status()})
+
+
+@app.post("/settings/tailscale/enable")
+@ui.admin_required
+def settings_tailscale_enable():
+    hostname = (request.form.get("hostname") or "").strip()
+    st = ui.remote_access_manager().enable(hostname or None)
+    if st.get("state") == "missing":
+        return ui.respond(str(st.get("message") or "Tailscale er ikke tilgængelig."), ok=False, next_url="/settings#ekstern")
+    return ui.respond("Indbygget Tailscale HTTPS starter – følg status herunder.", next_url="/settings#ekstern", refresh=True)
+
+
+@app.post("/settings/tailscale/disable")
+@ui.admin_required
+def settings_tailscale_disable():
+    ui.remote_access_manager().disable()
+    return ui.respond("Indbygget Tailscale er slået fra.", next_url="/settings#ekstern", refresh=True)
+
+
+@app.post("/settings/tailscale/logout")
+@ui.admin_required
+def settings_tailscale_logout():
+    ui.remote_access_manager().logout()
+    return ui.respond("Logget ud af Tailscale og enhedsdata er fjernet.", next_url="/settings#ekstern", refresh=True)
 
 
 DIGEST_OFF = ("0", "false", "off", "no", "nej")

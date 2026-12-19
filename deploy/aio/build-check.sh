@@ -62,6 +62,9 @@ tini --version >/dev/null || fail "tini missing"
 supervisord --version >/dev/null || fail "supervisord missing"
 command -v setpriv >/dev/null || fail "setpriv missing"
 command -v drill >/dev/null || fail "drill missing (host-monitor DNS test)"
+/usr/local/bin/tailscale --version >/dev/null || fail "tailscale binary missing"
+/usr/local/bin/tailscaled --version >/dev/null || fail "tailscaled binary missing"
+ok "tailscale $(/usr/local/bin/tailscale --version | head -n 1)"
 
 # ---------------------------------------------------------------- rspamd untouched
 [[ -s /usr/local/share/spamfilter-aio/rspamd.sha256 ]] || fail "rspamd manifest missing"
@@ -87,7 +90,7 @@ missing="$(for f in /usr/local/bin/python3 /usr/local/bin/redis-server /usr/loca
 [[ -z "$missing" ]] || fail "missing shared libraries:
 $missing"
 ok "all shared libraries resolve"
-(cd /app && "$PY" -s -c 'import filter, dashboard, services, trainer, mailer, sfctl, lookalike, aio_health, healthcheck, push, webpush, ui_push, webauthn, passkeys, login_alerts, campaigns, ui_campaigns, backup, ui_backup, dmarc, ui_dmarc, newsletters, ui_newsletters, ai_verdict, ui_ai, namespoof, ui_namespoof, mailcheck, ui_mailcheck, ui_kontrolrum, flask, waitress, imapclient, yaml, requests') >/dev/null ||
+(cd /app && "$PY" -s -c 'import filter, dashboard, services, trainer, mailer, sfctl, lookalike, aio_health, healthcheck, push, webpush, ui_push, webauthn, passkeys, login_alerts, campaigns, ui_campaigns, backup, ui_backup, dmarc, ui_dmarc, newsletters, ui_newsletters, ai_verdict, ui_ai, namespoof, ui_namespoof, mailcheck, ui_mailcheck, ui_kontrolrum, tailscale_fetch, remote_access, flask, waitress, imapclient, yaml, requests') >/dev/null ||
   fail "the filter modules do not import"
 ok "filter modules import"
 # 2.5.0 push notifications: the pinned cryptography works (P-256 + AES-GCM,

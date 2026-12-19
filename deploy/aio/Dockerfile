@@ -4,7 +4,7 @@
 #
 # Build ONLY through deploy/aio/build.sh (it stages a minimal build context
 # - no secrets, no tests - and passes the pinned ARGs from versions.env):
-#   deploy/aio/build.sh                 # -> imap-spamfilter-unraid:2.24.0
+#   deploy/aio/build.sh                 # -> imap-spamfilter-unraid:2.25.0
 # The Dockerfile uses no BuildKit-only syntax, so Unraid's classic builder
 # and CI's buildx both work.
 #
@@ -98,6 +98,9 @@ RUN set -eu; \
     find /app -type d -exec chmod 0755 {} +; \
     find /app -type f -exec chmod 0644 {} +; \
     rm -f /usr/local/bin/sfctl; \
+    python /app/tailscale_fetch.py "$(uname -m)" /tmp/ts-out; \
+    install -m 0755 /tmp/ts-out/tailscale /tmp/ts-out/tailscaled /usr/local/bin/; \
+    rm -rf /tmp/ts-out; \
     find /usr/local -type f \( -name '*.so' -o -name '*.so.*' -o -perm -u+x \) -exec ldd {} + 2>/dev/null \
       | awk '/=>/ && !/not found/ { so = $(NF-1); if (index(so, "/usr/local/") == 1) next; gsub("^/(usr/)?", "", so); printf "*%s\n", so }' \
       | sort -u | xargs -r dpkg-query --search 2>/dev/null | grep -v '^diversion by ' \
@@ -111,7 +114,7 @@ FROM ${REDIS_IMAGE} AS redis
 # ------------------------------------------------------------------ final
 FROM ${RSPAMD_IMAGE}
 USER root
-ARG AIO_VERSION=2.24.0
+ARG AIO_VERSION=2.25.0
 ARG EXPECT_RSPAMD=4.2.2
 ARG EXPECT_REDIS=8.10.3
 ARG EXPECT_UNBOUND=1.26

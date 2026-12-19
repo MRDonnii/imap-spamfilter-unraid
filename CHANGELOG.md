@@ -1,5 +1,9 @@
 # Ændringslog
 
+## 2.25.0 — 2026-12-19 (beta)
+- **Indbygget Tailscale HTTPS (valgfrit, admin-styret):** Kører en selvstændig userspace-Tailscale-node (`tailscaled --tun=userspace-networking --port=0` + `tailscale serve --bg --https=443`) direkte i containeren uden root eller port-åbning. Slås til under *Indstillinger → Adgang udefra* med engangs-loginlink, udfylder automatisk `external_url` med `https://<navn>.<tailnet>.ts.net` og låser dermed både Passkeys (WebAuthn) og Web Push-notifikationer op uden Cloudflare Tunnel.
+- **Sikker proxy-tillid & backup:** `ProxyHeaders` godkender automatisk loopback-kald fra den indbyggede `tailscale serve`-proxy (og afviser forfalskede Tailscale-headere udefra), mens `request_is_local()` fortsat behandler Tailscale-trafik som ekstern (2FA og `Kun lokalt`-regler gælder). Backup springer `state/tailscale/` og `state/tailscale-bin/` over.
+
 ## 2.24.0 — 2026-12-18 (beta)
 
 - **Filteret sorterer selv:** "Tjek disse" spørger ikke længere om mails, der allerede er afgjort: afsenderen er
