@@ -1,6 +1,6 @@
-imapclient==3.1.0
-PyYAML==6.0.3
-requests==2.34.1
+imapclient==5.0.0
+PyYAML==6.0.5
+requests==2.34.2
 Flask==3.1.3
 waitress==3.0.2
 # 2.11.1 security pins: the pinned base image ships certifi 2026.5.20,
@@ -8,13 +8,13 @@ waitress==3.0.2
 # vulnerabilities (OSV). The images replace exactly these four (and
 # dnspython below) with the patched pure-Python wheels, --no-deps.
 certifi==2026.11.20
-urllib3==2.8.0
+urllib3==2.8.1
 Werkzeug==3.1.9
 # 2.5.0 push notifications (filter/webpush.py: VAPID ES256 + RFC 8291 aes128gcm).
 # Exact pins with manylinux wheels for Python 3.12-3.14; the image installs
 # ONLY these three lines, the security pins above and dnspython below (the
 # base image already pins the other packages above).
-cryptography==50.0.2
+cryptography==51.0.1
 cffi==2.1.1
 pycparser==3.12
 # 2.7 Mailsikkerhed (filter/mailcheck.py: DNS checks against the stack's own
